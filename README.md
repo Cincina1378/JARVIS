@@ -1,28 +1,44 @@
 # JARVIX
 
-JARVIX is a private, Turkish-first personal assistant project. The repository contains a browser-based 3D control-center interface and a separate tools page. It is not yet the complete native iPad assistant.
+JARVIX is a private, Turkish-first personal assistant project. This repository contains its responsive 3D control interface and a configurable connection to a self-hosted, open-weight language model.
 
-## Current web interface (0.3.0)
+## Current web interface
 
-- 3D rotating core adapted from [devyuv/JARVIS](https://github.com/devyuv/JARVIS), under its MIT license.
-- Responsive sci-fi HUD with system information panels below the core.
-- Live date/time and a real health check against `/api?action=health`.
-- Existing browser tools are preserved at `/control.html`.
-- Vercel build uses Vite, React, Three.js, React Three Fiber, and Drei.
+- 3D reactor adapted from [devyuv/JARVIS](https://github.com/devyuv/JARVIS), under MIT.
+- Responsive sci-fi HUD, live date/time and truthful service status.
+- Turkish chat panel connected through the private `/api` proxy.
+- No Gemini/OpenAI provider is used as a fallback.
 
-## Not implemented yet
+## Self-hosted model connection
 
-- A working JARVIX language model or inference runtime.
-- Always-on wake word / clap activation in the background.
-- Native iPadOS camera hand tracking and system-wide controls.
-- Persistent server-side memory and authenticated multi-device sync.
-- Full video editor, TV receiver/casting, and phone-call integration.
+The Vercel API route forwards chat requests to an OpenAI-compatible inference server. Configure these server-side environment variables in Vercel:
 
-The 3D core is an interface component, not an AI model. The status panels report the actual web/API state and do not simulate a connected model.
+- `JARVIX_MODEL_URL`: base URL of the user's own inference service (without `/v1/chat/completions`).
+- `JARVIX_MODEL_NAME`: model identifier accepted by that server (default `qwen2.5:3b`).
+- `JARVIX_MODEL_TOKEN`: optional bearer token for a protected inference gateway.
+
+The model service must expose `POST /v1/chat/completions`. Do not expose an unauthenticated model server to the public internet. Keep credentials in server-side environment variables; never put them in React/Vite variables or source files.
+
+A starter Docker Compose configuration for Ollama is in `model-server/docker-compose.yml`. The included Qwen 2.5 3B model is a balanced small-model starting point; actual speed and quality depend on server RAM/CPU/GPU. Read `model-server/README.md` before deploying.
+
+## Free-start limitation
+
+A free Colab/notebook session can be used for a temporary proof of concept, but it can disconnect, reset storage, and change availability. It is not a reliable always-on production host. A persistent GPU host may cost money. JARVIX reports an unconfigured model honestly until a reachable model endpoint is configured.
+
+## Planned / not yet implemented
+
+- Full native iPadOS hand tracking and remote gestures.
+- Background wake-word/clap activation (restricted by iPadOS).
+- Persistent encrypted memory with user review/export/delete controls.
+- Camera/photo analysis, full video editing, TV casting, multi-device handoff.
+- Maps, radar, calling and notification integrations.
+- 3D Lab / Digital Twin / spatial workflows and the FJUK admin system.
+
+These are project requirements, not claims that the features are already working. The 3D core is a visual component, not the AI model.
 
 ## Deploy
 
-The project is connected to GitHub and Vercel. Vercel runs `npm install` and `npm run build`, then serves the Vite `dist` output. The API health endpoint remains under `/api`.
+Vercel builds the Vite app with `npm run build`; the `/api` serverless route handles health checks and model proxy requests.
 
 ## Open-source attribution
 
