@@ -17,6 +17,10 @@ export default function App() {
   const statusRef = useRef("idle");
   const [now, setNow] = useState(new Date());
   const [health, setHealth] = useState({ state: "checking", model: "unknown" });
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -26,6 +30,34 @@ export default function App() {
       .catch(() => setHealth({ state: "offline", model: "unknown" }));
     return () => window.clearInterval(timer);
   }, []);
+
+  async function sendMessage(event) {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || sending) return;
+    const next = [...messages, { role: "user", content: text }];
+    setMessages(next);
+    setDraft("");
+    setSending(true);
+    setChatError("");
+    try {
+      const response = await fetch("/api", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [
+          { role: "system", content: "Sen JARVIX'sin. Türkçe konuş. Açık, doğru ve güvenli yanıt ver. Yapmadığın işlemleri yapmış gibi gösterme." },
+          ...next
+        ] })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Model isteği başarısız.");
+      setMessages([...next, { role: "assistant", content: data.answer }]);
+    } catch (error) {
+      setChatError(error.message || "JARVIX model sunucusuna bağlanamadı.");
+    } finally {
+      setSending(false);
+    }
+  }
 
   const apiLabel = health.state === "online" ? "ÇEVRİM İÇİ" : health.state === "checking" ? "KONTROL EDİLİYOR" : "BAĞLANTI YOK";
   const modelLabel = health.model === "not_configured" ? "MODEL BAĞLI DEĞİL" : health.model.toUpperCase();
@@ -109,6 +141,23 @@ export default function App() {
             <p>{formatDate(now)}</p>
           </article>
         </div>
+      </section>
+
+      <section className="ai-console" aria-label="JARVIX yapay zekâ sohbeti">
+        <div className="ai-console-heading">
+          <div><div className="section-kicker">PRIVATE MODEL INTERFACE</div><h2>JARVIX Yapay Zekâ</h2></div>
+          <span className={health.model === "not_configured" ? "warn" : "ok"}>{health.model === "not_configured" ? "MODEL SUNUCUSU BEKLİYOR" : health.model}</span>
+        </div>
+        <div className="chat-transcript" aria-live="polite">
+          {messages.length === 0 && <p className="chat-empty">Kendi model sunucusu bağlandığında buradan JARVIX ile konuşabileceksin.</p>}
+          {messages.map((message, index) => <div className={`chat-message ${message.role}`} key={index}><b>{message.role === "user" ? "SEN" : "JARVIX"}</b><p>{message.content}</p></div>)}
+          {sending && <div className="chat-message assistant"><b>JARVIX</b><p>Yanıt hazırlanıyor…</p></div>}
+        </div>
+        {chatError && <p className="chat-error">{chatError}</p>}
+        <form className="chat-form" onSubmit={sendMessage}>
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="JARVIX'e bir komut yaz..." aria-label="Mesaj" maxLength={4000} />
+          <button type="submit" disabled={sending || !draft.trim()}>{sending ? "BEKLE" : "GÖNDER"}</button>
+        </form>
       </section>
 
       <footer className="footer">
