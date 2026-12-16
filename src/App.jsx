@@ -36,7 +36,7 @@ export default function App() {
   const recognitionRef=useRef(null);
   const [now,setNow]=useState(new Date());
   const [health,setHealth]=useState({state:"checking",model:"unknown"});
-  const [messages,setMessages]=useState([]);
+  const [messages,setMessages]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-chat")||"[]")}catch{return[]}});
   const [draft,setDraft]=useState("");
   const [sending,setSending]=useState(false);
   const [chatError,setChatError]=useState("");
@@ -55,6 +55,7 @@ export default function App() {
     return ()=>window.clearInterval(timer);
   },[]);
   useEffect(()=>{try{localStorage.setItem("jarvix-memory",JSON.stringify(memory))}catch{}},[memory]);
+  useEffect(()=>{try{localStorage.setItem("jarvix-chat",JSON.stringify(messages.slice(-100)))}catch{}},[messages]);
   useEffect(()=>()=>{cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.()},[cameraStream]);
 
   function togglePanel(id){setPanels(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id])}
