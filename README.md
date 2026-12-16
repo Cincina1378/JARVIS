@@ -1,13 +1,13 @@
 # JARVIX
 
-JARVIX is a private, Turkish-first personal assistant project. This repository contains its responsive 3D control interface and a configurable connection to a self-hosted, open-weight language model.
+JARVIX is a private, Turkish-first personal assistant project. This repository contains its responsive 3D control interface and a configurable connection to a self-hosted open-weight language model.
 
 ## Current web interface
 
 - 3D reactor adapted from [devyuv/JARVIS](https://github.com/devyuv/JARVIS), under MIT.
 - Responsive sci-fi HUD, live date/time and truthful service status.
 - Turkish chat panel connected through the private `/api` proxy.
-- No Gemini/OpenAI provider is used as a fallback.
+- No Gemini/OpenAI hosted model API is used as a fallback.
 
 ## Self-hosted model connection
 
@@ -21,16 +21,20 @@ The model service must expose `POST /v1/chat/completions`. Do not expose an unau
 
 A starter Docker Compose configuration for Ollama is in `model-server/docker-compose.yml`. The included Qwen 2.5 3B model is a balanced small-model starting point; actual speed and quality depend on server RAM/CPU/GPU. Read `model-server/README.md` before deploying.
 
+## Gemini API note
+
+Gemini API is not enabled in this project. Google's current additional terms require API users to be 18 or older and prohibit API clients directed toward or likely to be accessed by under-18 users. They also require paid services for API clients made available in the UK. JARVIX is being developed as a private assistant for a teen user, so this integration must not be enabled. See Google's [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms).
+
 ## Free-start limitation
 
-A free Colab/notebook session can be used for a temporary proof of concept, but it can disconnect, reset storage, and change availability. It is not a reliable always-on production host. A persistent GPU host may cost money. JARVIX reports an unconfigured model honestly until a reachable model endpoint is configured.
+A free notebook runtime can be used for a temporary proof of concept, but it can disconnect, reset storage, and change availability. It is not a reliable always-on production host. A persistent GPU host may cost money. JARVIX reports an unconfigured model honestly until a reachable model endpoint is configured.
 
 ## Planned / not yet implemented
 
 - Full native iPadOS hand tracking and remote gestures.
 - Background wake-word/clap activation (restricted by iPadOS).
 - Persistent encrypted memory with user review/export/delete controls.
-- Camera/photo analysis, full video editing, TV casting, multi-device handoff.
+- Camera/photo analysis, full video editor, TV casting, multi-device handoff.
 - Maps, radar, calling and notification integrations.
 - 3D Lab / Digital Twin / spatial workflows and the FJUK admin system.
 
