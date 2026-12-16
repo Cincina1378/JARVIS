@@ -1,6 +1,5 @@
-const MODEL_URL = process.env.JARVIX_MODEL_URL;
-const MODEL_NAME = process.env.JARVIX_MODEL_NAME || "qwen2.5:3b";
-const MODEL_TOKEN = process.env.JARVIX_MODEL_TOKEN;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 function json(res, status, body) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -10,25 +9,18 @@ function json(res, status, body) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-
   if (req.method === "GET") {
     if (req.query?.action === "health") {
       return json(res, 200, {
         ok: true,
         service: "JARVIX web control layer",
-        version: "0.4.0",
-        model: MODEL_URL ? MODEL_NAME : "not_configured",
-        inference_configured: Boolean(MODEL_URL),
-        paid_api_required: false
+        version: "0.5.0",
+        model: GEMINI_API_KEY ? GEMINI_MODEL : "not_configured",
+        provider: GEMINI_API_KEY ? "gemini" : "none",
+        inference_configured: Boolean(GEMINI_API_KEY)
       });
     }
-    return json(res, 200, {
-      ok: true,
-      service: "JARVIX",
-      inference_configured: Boolean(MODEL_URL)
-    });
+    return json(res, 200, { ok: true, service: "JARVIX", provider: "gemini" });
   }
 
   if (req.method !== "POST") {
@@ -36,10 +28,10 @@ export default async function handler(req, res) {
     return json(res, 405, { error: "Yalnızca GET ve POST destekleniyor." });
   }
 
-  if (!MODEL_URL) {
+  if (!GEMINI_API_KEY) {
     return json(res, 503, {
-      error: "Kendi model sunucusu henüz yapılandırılmadı. JARVIX_MODEL_URL ortam değişkenini ekleyin.",
-      code: "MODEL_NOT_CONFIGURED"
+      error: "Gemini henüz bağlanmadı. Vercel ortam değişkenlerine GEMINI_API_KEY eklenmeli.",
+      code: "GEMINI_NOT_CONFIGURED"
     });
   }
 
@@ -53,51 +45,73 @@ export default async function handler(req, res) {
     content: typeof item?.content === "string" ? item.content.slice(0, 12000) : ""
   })).filter((item) => item.content);
 
-  if (!safeMessages.length || !safeMessages.some((item) => item.role === "user")) {
+  const systemInstruction = safeMessages
+    .filter((item) => item.role === "system")
+    .map((item) => item.content)
+    .join("\n")
+    .slice(0, 8000);
+  const conversation = safeMessages
+    .filter((item) => item.role !== "system")
+    .map((item) => `${item.role === "assistant" ? "JARVIX" : "KULLANICI"}: ${item.content}`)
+    .join("\n\n")
+    .slice(-30000);
+
+  if (!conversation || !safeMessages.some((item) => item.role === "user")) {
     return json(res, 400, { error: "En az bir kullanıcı mesajı gerekli." });
   }
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90000);
   try {
-    const headers = { "Content-Type": "application/json" };
-    if (MODEL_TOKEN) headers.Authorization = `Bearer ${MODEL_TOKEN}`;
-    const response = await fetch(`${MODEL_URL.replace(/\\/$/, "")}/v1/chat/completions`, {
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY,
+        "Api-Revision": "2026-05-20"
+      },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL_NAME,
-        messages: safeMessages,
-        temperature: 0.7,
-        max_tokens: 900,
-        stream: false
+        model: GEMINI_MODEL,
+        input: conversation,
+        ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+        store: false
       })
     });
 
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
+      const message = payload.error?.message;
       return json(res, 502, {
-        error: "Model sunucusu isteği reddetti.",
+        error: "Gemini isteği başarısız oldu.",
         upstream_status: response.status,
-        detail: typeof payload.error === "string" ? payload.error.slice(0, 300) : undefined
+        detail: typeof message === "string" ? message.slice(0, 400) : undefined
       });
     }
 
-    const answer = payload.choices?.[0]?.message?.content;
+    const answer = (payload.steps || [])
+      .filter((step) => step.type === "model_output")
+      .flatMap((step) => step.content || [])
+      .filter((part) => part.type === "text" && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("\n")
+      .trim() || payload.output_text;
+
     if (typeof answer !== "string" || !answer.trim()) {
-      return json(res, 502, { error: "Model sunucusundan geçerli yanıt alınamadı." });
+      return json(res, 502, { error: "Gemini geçerli bir metin yanıtı döndürmedi." });
     }
+
     return json(res, 200, {
       ok: true,
-      model: payload.model || MODEL_NAME,
+      provider: "gemini",
+      model: payload.model || GEMINI_MODEL,
       answer
     });
   } catch (error) {
     const timedOut = error?.name === "AbortError";
     return json(res, timedOut ? 504 : 502, {
-      error: timedOut ? "Model yanıtı zaman aşımına uğradı." : "Model sunucusuna ulaşılamadı.",
-      code: timedOut ? "MODEL_TIMEOUT" : "MODEL_UNREACHABLE"
+      error: timedOut ? "Gemini yanıtı zaman aşımına uğradı." : "Gemini servisine ulaşılamadı.",
+      code: timedOut ? "GEMINI_TIMEOUT" : "GEMINI_UNREACHABLE"
     });
   } finally {
     clearTimeout(timeout);
