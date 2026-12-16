@@ -56,7 +56,7 @@ export default async function handler(req, res) {
   try {
     const headers = { "Content-Type": "application/json" };
     if (MODEL_TOKEN) headers.Authorization = `Bearer ${MODEL_TOKEN}`;
-    const response = await fetch(`${MODEL_URL.replace(/\\/$/, "")}/v1/chat/completions`, {
+    const response = await fetch(`${MODEL_URL.replace(/\/$/, "")}/v1/chat/completions`, {
       method: "POST",
       headers,
       signal: controller.signal,
