@@ -113,7 +113,6 @@ export default function App() {
 
       <footer className="footer">
         <span>JARVIX CONTROL SYSTEM</span>
-        <a href="/control.html">DİĞER ARAÇLARI AÇ <span aria-hidden="true">↗</span></a>
         <span>3D HUD COMPONENT: DEVYUV / JARVIS · MIT</span>
       </footer>
     </main>
