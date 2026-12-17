@@ -15,7 +15,7 @@ export default async function handler(req,res){
   }
   if(req.query?.action==="tdk"){
     const word=String(req.query?.word||"").trim().slice(0,80);
-    if(!word||!/^[\\p{L}\\p{M}\\s'-]+$/u.test(word)) return json(res,400,{error:"Geçerli bir Türkçe kelime gir."});
+    if(!word||!/^[\p{L}\p{M}\s'-]+$/u.test(word)) return json(res,400,{error:"Geçerli bir Türkçe kelime gir."});
     try{
       const upstream=await fetch("https://sozluk.gov.tr/gts?ara="+encodeURIComponent(word),{headers:{"Accept":"application/json","User-Agent":"JARVIX/1.0 dictionary lookup"}});
       if(!upstream.ok) return json(res,502,{error:"TDK sözlüğü yanıt vermedi."});
