@@ -41,7 +41,7 @@ export default function App(){
   useEffect(()=>{localStorage.setItem("jarvix-memory",JSON.stringify(memory))},[memory]);
   useEffect(()=>{if(videoRef.current&&cameraStream)videoRef.current.srcObject=cameraStream},[cameraStream,panels]);
   useEffect(()=>{if(transcriptRef.current)transcriptRef.current.scrollTop=transcriptRef.current.scrollHeight},[messages,sending]);
-  useEffect(()=>()=>{cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
+  useEffect(()=>()=>{keepListeningRef.current=false;cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
 
   function togglePanel(id){setPanels(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id])}
   async function startCamera(facing){
@@ -89,11 +89,11 @@ export default function App(){
         if(finalText.trim()){
           setInterimTranscript("");
           const spoken=finalText.trim();
-          if(/^(jarvix\\s*)?(gönder|mesajı gönder|komutu gönder)[.! ]*$/i.test(spoken)){
+          if(/^(jarvix\s*)?(gönder|mesajı gönder|komutu gönder)[.! ]*$/i.test(spoken)){
             const ready=draftRef.current.trim();
             if(ready)sendText(ready);
           }else{
-            const next=(draftRef.current+(draftRef.current&&!/\\s$/.test(draftRef.current)?" ":"")+spoken).trimStart();
+            const next=(draftRef.current+(draftRef.current&&!/\s$/.test(draftRef.current)?" ":"")+spoken).trimStart();
             draftRef.current=next;setDraft(next);
           }
         }
