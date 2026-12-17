@@ -135,8 +135,10 @@ export default function App(){
     const history=[...messages,userMessage];
     setMessages(history);setDraft("");setSending(true);setError("");
     try{
-      const result=respondTurkish(text,{now,memory});
+      const result=respondTurkish(text,{now,memory,history});
       let answer=result.answer;
+      if(result.action?.type==="remember"){setMemory(m=>[...m,{id:Date.now(),text:result.action.note}]);}
+      if(result.action?.type==="stop-speaking")stopSpeaking();
       if(result.action?.type==="camera"){
         togglePanel("camera");
         await startCamera(result.action.facing);
