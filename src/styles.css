@@ -30,3 +30,7 @@
 .bottom-controls button:disabled{opacity:.4}
 .bottom-controls .mic-active{border-color:#ff9d70;color:#ffb28f;box-shadow:0 0 16px #ff875033}
 @media(max-width:600px){.bottom-controls{padding:9px 10px;gap:6px}.bottom-controls button{padding:10px 8px;font-size:8px}.bottom-controls input{padding:10px;font-size:11px}}
+
+/* Keep page content clear of the fixed hands-free console */
+.jarvix{padding-bottom:78px}
+.live-transcript{color:var(--cyan)}
