@@ -1,164 +1,178 @@
 import React, { useEffect, useRef, useState } from "react";
 import ArcReactor from "./components/ArcReactor.jsx";
-import { analyzeTurkishText, buildSentenceFromWords, createTurkishSystemHint } from "./turkish-core.js";
+import { respondTurkish, lookupTdk } from "./turkish-brain.js";
 
-const INITIAL_PANELS = ["chat", "camera", "gallery", "memory", "voice", "language"];
-const TITLES = { chat:"JARVIX AI", camera:"CAMERA INPUT", gallery:"PHOTO / FILE WINDOW", memory:"PERSONAL MEMORY", voice:"VOICE CONTROL", language:"TURKISH CORE" };
+const PANELS = ["chat","camera","gallery","memory"];
+const TITLES = {chat:"JARVIX SOHBET",camera:"KAMERA",gallery:"GALERİ",memory:"HAFIZA"};
+const dateText = d => new Intl.DateTimeFormat("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(d);
+const timeText = d => new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(d);
 
-function formatDate(date) {
-  return new Intl.DateTimeFormat("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(date);
-}
-function formatTime(date) {
-  return new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(date);
-}
-
-function FloatingPanel({ id, title, children, onClose, className="" }) {
-  const [position,setPosition]=useState({x:0,y:0});
-  const drag=useRef(null);
-  function startDrag(e) {
-    if (e.target.closest("button,input,textarea,video,label,select")) return;
-    drag.current={x:e.clientX-position.x,y:e.clientY-position.y};
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }
-  function moveDrag(e) {
-    if (!drag.current) return;
-    setPosition({x:Math.max(-window.innerWidth/2,Math.min(window.innerWidth/2,e.clientX-drag.current.x)),y:Math.max(-window.innerHeight/2,Math.min(window.innerHeight/2,e.clientY-drag.current.y))});
-  }
-  return <section className={`floating-panel ${className}`} style={{"--dx":position.x+"px","--dy":position.y+"px"}} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
-    <header className="panel-title"><span><i />{title}</span><button onClick={onClose} aria-label={title+" kapat"}>×</button></header>
+function Panel({title,onClose,children,className=""}) {
+  return <section className={"floating-panel "+className}>
+    <header className="panel-title"><span><i />{title}</span><button onClick={onClose}>×</button></header>
     <div className="panel-content">{children}</div>
   </section>;
 }
 
-export default function App() {
-  const gestureRef=useRef({pinchDistance:null,rotateImpulse:0,tilt:0});
-  const statusRef=useRef("idle");
-  const videoRef=useRef(null);
-  const recognitionRef=useRef(null);
+export default function App(){
   const [now,setNow]=useState(new Date());
-  const [health,setHealth]=useState({state:"checking",model:"unknown"});
   const [messages,setMessages]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-chat")||"[]")}catch{return[]}});
   const [draft,setDraft]=useState("");
   const [sending,setSending]=useState(false);
-  const [chatError,setChatError]=useState("");
-  const [panels,setPanels]=useState(INITIAL_PANELS);
-  const [cameraState,setCameraState]=useState("Kapalı");
+  const [error,setError]=useState("");
+  const [panels,setPanels]=useState(PANELS);
   const [cameraStream,setCameraStream]=useState(null);
+  const [cameraFacing,setCameraFacing]=useState("environment");
+  const [cameraState,setCameraState]=useState("Kapalı");
   const [photo,setPhoto]=useState(null);
-  const [voiceState,setVoiceState]=useState("Hazır değil");
   const [memory,setMemory]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-memory")||"[]")}catch{return[]}});
   const [memoryDraft,setMemoryDraft]=useState("");
-  const [languageDraft,setLanguageDraft]=useState("hava bugün güzel");
-  const [languageOutput,setLanguageOutput]=useState("Bugün hava çok güzel.");
-  const [languageAnalysis,setLanguageAnalysis]=useState(()=>analyzeTurkishText("hava bugün güzel"));
+  const [voiceState,setVoiceState]=useState("Hazır");
+  const [micActive,setMicActive]=useState(false);
+  const videoRef=useRef(null);
+  const recognitionRef=useRef(null);
+  const transcriptRef=useRef(null);
 
-  useEffect(()=>{
-    const timer=window.setInterval(()=>setNow(new Date()),1000);
-    const check=()=>fetch("/api?action=health",{cache:"no-store"}).then(r=>r.json()).then(d=>setHealth({state:d.ok?"online":"offline",model:d.model||"unknown"})).catch(()=>setHealth({state:"offline",model:"unknown"}));
-    check();
-    return ()=>window.clearInterval(timer);
-  },[]);
-  useEffect(()=>{try{localStorage.setItem("jarvix-memory",JSON.stringify(memory))}catch{}},[memory]);
-  useEffect(()=>{try{localStorage.setItem("jarvix-chat",JSON.stringify(messages.slice(-100)))}catch{}},[messages]);
-  useEffect(()=>()=>{cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.()},[cameraStream]);
+  useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(t)},[]);
+  useEffect(()=>{localStorage.setItem("jarvix-chat",JSON.stringify(messages.slice(-100)))},[messages]);
+  useEffect(()=>{localStorage.setItem("jarvix-memory",JSON.stringify(memory))},[memory]);
+  useEffect(()=>{if(videoRef.current&&cameraStream)videoRef.current.srcObject=cameraStream},[cameraStream,panels]);
+  useEffect(()=>{if(transcriptRef.current)transcriptRef.current.scrollTop=transcriptRef.current.scrollHeight},[messages,sending]);
+  useEffect(()=>()=>{cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
 
   function togglePanel(id){setPanels(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id])}
-  async function startCamera(){
-    if(!navigator.mediaDevices?.getUserMedia){setCameraState("Bu tarayıcı kamera erişimini desteklemiyor");return}
+  async function startCamera(facing){
+    if(!navigator.mediaDevices?.getUserMedia){setCameraState("Tarayıcı kamera erişimini desteklemiyor");return}
     try{
       setCameraState("İzin isteniyor");
-      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
-      setCameraStream(stream);
-      if(videoRef.current)videoRef.current.srcObject=stream;
-      setCameraState("Aktif");
+      cameraStream?.getTracks().forEach(t=>t.stop());
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:false});
+      setCameraStream(stream);setCameraFacing(facing);setCameraState("Aktif");
     }catch(e){setCameraState(e.name==="NotAllowedError"?"Kamera izni reddedildi":"Kamera açılamadı")}
   }
   function stopCamera(){cameraStream?.getTracks().forEach(t=>t.stop());setCameraStream(null);setCameraState("Kapalı")}
-  useEffect(()=>{if(videoRef.current&&cameraStream)videoRef.current.srcObject=cameraStream},[cameraStream,panels]);
+  function speak(text){
+    if(!text||!("speechSynthesis" in window))return;
+    window.speechSynthesis.cancel();
+    const utterance=new SpeechSynthesisUtterance(text);
+    utterance.lang="tr-TR";utterance.rate=1.02;utterance.pitch=0.94;
+    const voice=window.speechSynthesis.getVoices().find(v=>v.lang?.toLowerCase().startsWith("tr"));
+    if(voice)utterance.voice=voice;
+    utterance.onstart=()=>setVoiceState("JARVIX konuşuyor");
+    utterance.onend=()=>setVoiceState("Hazır");
+    window.speechSynthesis.speak(utterance);
+  }
   function startVoice(){
     const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SpeechRecognition){setVoiceState("Bu tarayıcıda konuşma tanıma desteklenmiyor");return}
-    const recognition=new SpeechRecognition();
-    recognition.lang="tr-TR";recognition.continuous=false;recognition.interimResults=false;
-    recognition.onstart=()=>setVoiceState("Dinliyor");
-    recognition.onresult=e=>{const phrase=e.results?.[0]?.[0]?.transcript||"";setDraft(phrase);setVoiceState("Algılandı: "+phrase)};
-    recognition.onerror=e=>setVoiceState("Ses hatası: "+e.error);
-    recognition.onend=()=>{if(voiceState==="Dinliyor")setVoiceState("Hazır")};
-    recognitionRef.current=recognition;recognition.start();
+    if(!SpeechRecognition){setVoiceState("Bu tarayıcı mikrofonla yazmayı desteklemiyor");return}
+    const rec=new SpeechRecognition();
+    rec.lang="tr-TR";rec.continuous=false;rec.interimResults=false;
+    rec.onstart=()=>{setMicActive(true);setVoiceState("Dinliyorum")};
+    rec.onresult=e=>{const phrase=e.results?.[0]?.[0]?.transcript||"";setDraft(phrase);sendText(phrase)};
+    rec.onerror=e=>setVoiceState("Mikrofon hatası: "+e.error);
+    rec.onend=()=>{setMicActive(false);setVoiceState("Hazır")};
+    recognitionRef.current=rec;rec.start();
   }
-  async function speak(text){
-    if(!text)return;
+  async function sendText(raw){
+    const text=String(raw||"").trim();
+    if(!text||sending)return;
+    const userMessage={role:"user",content:text};
+    const history=[...messages,userMessage];
+    setMessages(history);setDraft("");setSending(true);setError("");
     try{
-      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",text})});
-      if(response.ok){const blob=await response.blob();const url=URL.createObjectURL(blob);const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);await audio.play();setVoiceState("ElevenLabs ses motoru aktif");return;}
-    }catch{}
-    if(!("speechSynthesis" in window)){setVoiceState("Sesli yanıt desteklenmiyor");return;}
-    window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="tr-TR";u.rate=1.12;window.speechSynthesis.speak(u);
+      const result=respondTurkish(text,{now,memory});
+      let answer=result.answer;
+      if(result.action?.type==="camera"){
+        togglePanel("camera");
+        await startCamera(result.action.facing);
+      }else if(result.action?.type==="open-panel"){
+        setPanels(p=>p.includes(result.action.panel)?p:[...p,result.action.panel]);
+      }else if(result.action?.type==="tdk"){
+        try{
+          const data=await lookupTdk(result.action.word);
+          answer=data.definitions?.length
+            ? "'"+data.word+"' — TDK Güncel Türkçe Sözlük:\n"+data.definitions.map((d,i)=>(i+1)+". "+d.meaning+(d.kind?" ("+d.kind+")":"")).join("\n")+"\nKaynak: Türk Dil Kurumu."
+            : "'"+data.word+"' için TDK sözlüğünde madde bulamadım.";
+        }catch{answer="TDK sözlüğüne şu anda erişemiyorum. Kelimeyi sozluk.gov.tr adresinde arayabilirsin."}
+      }
+      setMessages([...history,{role:"assistant",content:answer}]);
+      speak(answer);
+    }catch(e){setError("Komut işlenemedi: "+e.message)}
+    finally{setSending(false)}
   }
-  function composeTurkish(){const result=buildSentenceFromWords(languageDraft);setLanguageOutput(result);setLanguageAnalysis(analyzeTurkishText(languageDraft));}
-  async function sendMessage(event){
-    event.preventDefault();const text=draft.trim();if(!text||sending)return;
-    const next=[...messages,{role:"user",content:text}];setMessages(next);setDraft("");setSending(true);setChatError("");statusRef.current="thinking";
-    try{
-      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"system",content:"Sen JARVIX'sin. Türkçe konuş. Açık, doğru ve güvenli yanıt ver. Yapmadığın işlemleri yapmış gibi gösterme. "+createTurkishSystemHint(text)},...next]})});
-      const data=await response.json();if(!response.ok)throw new Error(data.error||"Model isteği başarısız.");
-      setMessages([...next,{role:"assistant",content:data.answer}]);statusRef.current="speaking";speak(data.answer);
-    }catch(error){setChatError(error.message||"Model sunucusuna bağlanılamadı.");statusRef.current="idle"}
-    finally{setSending(false);if(statusRef.current==="speaking")window.setTimeout(()=>statusRef.current="idle",1500)}
-  }
-  function addMemory(){const value=memoryDraft.trim();if(!value)return;setMemory(m=>[...m,{id:Date.now(),text:value,created:new Date().toISOString()}]);setMemoryDraft("")}
-  function removeMemory(id){setMemory(m=>m.filter(x=>x.id!==id))}
-  const apiLabel=health.state==="online"?"ÇEVRİM İÇİ":health.state==="checking"?"KONTROL EDİLİYOR":"BAĞLANTI YOK";
-  const modelLabel=health.model==="not_configured"?"MODEL BAĞLI DEĞİL":String(health.model).toUpperCase();
+  function submit(e){e.preventDefault();sendText(draft)}
+  function addMemory(){const value=memoryDraft.trim();if(!value)return;setMemory(m=>[...m,{id:Date.now(),text:value}]);setMemoryDraft("")}
 
   return <main className="jarvix">
     <div className="scanlines" aria-hidden="true"/>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">JX</span><span><strong>JARVIX</strong><small>PERSONAL INTELLIGENCE SYSTEM</small></span></div>
-      <div className="top-meta"><span className="live-dot"/><span>CONTROL LAYER</span><span className="top-divider"/><span>{formatDate(now)}</span><strong className="clock">{formatTime(now)}</strong></div>
+      <div className="top-meta"><span className="live-dot"/><span>TÜRKÇE KURAL MOTORU</span><span className="top-divider"/><span>{dateText(now)}</span><strong className="clock">{timeText(now)}</strong></div>
     </header>
-    <nav className="module-bar" aria-label="JARVIX modülleri">
-      {Object.entries(TITLES).map(([id,title])=><button key={id} className={panels.includes(id)?"active":""} onClick={()=>togglePanel(id)}>{title}</button>)}
-    </nav>
+    <nav className="module-bar">{Object.entries(TITLES).map(([id,title])=><button key={id} className={panels.includes(id)?"active":""} onClick={()=>togglePanel(id)}>{title}</button>)}</nav>
     <section className="hero">
       <aside className="side-info left-info">
         <div className="section-kicker">SYSTEM MONITOR</div>
-        <div className="readout"><span>API LINK</span><b className={health.state==="online"?"ok":"warn"}>{apiLabel}</b></div>
-        <div className="readout"><span>AI MODEL</span><b className="warn">{modelLabel}</b></div>
-        <div className="readout"><span>CAMERA</span><b className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</b></div>
+        <div className="readout"><span>DİL MOTORU</span><b className="ok">ÇALIŞIYOR</b></div>
+        <div className="readout"><span>HARİCİ MODEL</span><b className="muted">KULLANILMIYOR</b></div>
+        <div className="readout"><span>KAMERA</span><b className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</b></div>
         <div className="side-line"/>
-        <div className="section-kicker">TOUCH CONTROL</div><p>Merkezi çekirdeği sürükleyerek döndür; yakınlaştırmak için iki parmağını kullan.</p>
+        <div className="section-kicker">KOMUTLAR</div><p>Yazarak veya mikrofonla konuş. Kameraya “ön kameraya geç” ya da “arka kameraya geç” diyebilirsin.</p>
       </aside>
       <div className="core-stage">
-        <div className="core-label top-label">JARVIX / CENTRAL CORE</div><div className="core-orbit orbit-a"/><div className="core-orbit orbit-b"/>
-        <div className="reactor-wrap"><ArcReactor gestureRef={gestureRef} statusRef={statusRef}/></div>
-        <div className="core-label bottom-label"><span className="pulse-dot"/>SYSTEM STANDBY</div>
+        <div className="core-label top-label">JARVIX / TURKISH CORE</div><div className="core-orbit orbit-a"/><div className="core-orbit orbit-b"/>
+        <div className="reactor-wrap"><ArcReactor/></div>
+        <div className="core-label bottom-label"><span className="pulse-dot"/>LOCAL RULE ENGINE</div>
       </div>
       <aside className="side-info right-info">
-        <div className="section-kicker">SYSTEM STATUS</div><div className="model-state">{modelLabel}</div>
-        <p>Model bağlantısı sunucu ortam değişkenleriyle yapılandırılır. Anahtarlar tarayıcıya gönderilmez.</p>
+        <div className="section-kicker">SYSTEM STATUS</div><div className="model-state">MODEL YOK</div>
+        <p>Konuşma; Türkçe kelime bilgisi, dil kuralları, komutlar ve TDK kelime aramasıyla oluşturulur. Harici üretken yapay zekâ kullanılmaz.</p>
         <div className="side-line"/><div className="section-kicker">SESSION</div>
-        <div className="readout"><span>MEMORY ITEMS</span><b>{memory.length}</b></div><div className="readout"><span>OPEN MODULES</span><b>{panels.length}</b></div>
+        <div className="readout"><span>HAFIZA KAYDI</span><b>{memory.length}</b></div><div className="readout"><span>AÇIK PENCERE</span><b>{panels.length}</b></div>
       </aside>
     </section>
-    <section className="module-dock"><span>ACTIVE MODULE WINDOWS</span><div>{panels.map(id=><button key={id} onClick={()=>togglePanel(id)}>{TITLES[id]} <b>×</b></button>)}</div></section>
+    <section className="module-dock"><span>AÇIK PENCERELER</span><div>{panels.map(id=><button key={id} onClick={()=>togglePanel(id)}>{TITLES[id]} <b>×</b></button>)}</div></section>
     <section className="workspace">
-      {panels.includes("chat")&&<FloatingPanel id="chat" title={TITLES.chat} onClose={()=>togglePanel("chat")} className="chat-window">
-        <div className="chat-transcript" aria-live="polite">{messages.length===0&&<p className="chat-empty">JARVIX hazır. Model sunucusu bağlandığında sohbet burada çalışır.</p>}{messages.map((m,i)=><div className={"chat-message "+m.role} key={i}><b>{m.role==="user"?"SEN":"JARVIX"}</b><p>{m.content}</p></div>)}{sending&&<div className="chat-message assistant"><b>JARVIX</b><p>Yanıt hazırlanıyor…</p></div>}</div>
-        {chatError&&<p className="chat-error">{chatError}</p>}<form className="chat-form" onSubmit={sendMessage}><input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="JARVIX'e komut yaz..." aria-label="Mesaj" maxLength={4000}/><button disabled={sending||!draft.trim()}>{sending?"BEKLE":"GÖNDER"}</button></form>
-      </FloatingPanel>}
-      {panels.includes("camera")&&<FloatingPanel id="camera" title={TITLES.camera} onClose={()=>togglePanel("camera")}><video ref={videoRef} className="camera-preview" autoPlay playsInline muted/><div className="panel-actions"><button onClick={startCamera} disabled={!!cameraStream}>KAMERAYI AÇ</button><button onClick={stopCamera} disabled={!cameraStream}>KAPAT</button></div><p className="panel-note">Durum: {cameraState}. Kamera yalnızca sen açtığında ve izin verdiğinde çalışır.</p></FloatingPanel>}
-      {panels.includes("gallery")&&<FloatingPanel id="gallery" title={TITLES.gallery} onClose={()=>togglePanel("gallery")}><label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>{photo&&<div className="media-preview">{photo.type.startsWith("video/")?<video src={photo.url} controls/>:<img src={photo.url} alt="Seçilen medya"/>}<p>{photo.name}</p><button onClick={()=>{URL.revokeObjectURL(photo.url);setPhoto(null)}}>PENCEREYİ KAPAT</button></div>}<p className="panel-note">Seçilen dosya bu oturumda görüntülenir; henüz yapay zekâ görsel analizi bağlı değildir.</p></FloatingPanel>}
-      {panels.includes("memory")&&<FloatingPanel id="memory" title={TITLES.memory} onClose={()=>togglePanel("memory")}><p className="panel-note">Bu tarayıcıda yerel olarak saklanan notlar. Buraya eklediğin bilgileri görüntüleyebilir ve silebilirsin.</p><div className="memory-add"><input value={memoryDraft} onChange={e=>setMemoryDraft(e.target.value)} placeholder="Hatırlanacak not..."/><button onClick={addMemory}>EKLE</button></div><div className="memory-list">{memory.map(item=><div key={item.id}><span>{item.text}</span><button onClick={()=>removeMemory(item.id)} aria-label="Notu sil">×</button></div>)}</div><button className="danger-button" onClick={()=>setMemory([])}>TÜM YEREL NOTLARI SİL</button></FloatingPanel>}
-      {panels.includes("language")&&<FloatingPanel id="language" title={TITLES.language} onClose={()=>togglePanel("language")}><p className="panel-note">Yerel Türkçe kelime veritabanı. Kelimeleri türlerine ayırır ve temel kalıplarla cümle kurar.</p><div className="memory-add"><input value={languageDraft} onChange={e=>setLanguageDraft(e.target.value)} placeholder="Örn. hava bugün güzel"/><button onClick={composeTurkish}>CÜMLE KUR</button></div><div className="chat-message assistant"><b>JARVIX TURKISH CORE</b><p>{languageOutput}</p></div><div className="memory-list">{languageAnalysis.map((item,i)=><div key={i}><span>{item.word}</span><b>{item.category}</b></div>)}</div><p className="panel-note">Başlangıç sözlüğüdür; kapsamlı dilbilgisi ve serbest cümle üretimi modelle birlikte çalışır.</p></FloatingPanel>}
-      {panels.includes("voice")&&<FloatingPanel id="voice" title={TITLES.voice} onClose={()=>togglePanel("voice")}><div className="voice-status">{voiceState}</div><div className="panel-actions"><button onClick={startVoice}>KONUŞARAK YAZ</button><button onClick={()=>recognitionRef.current?.stop?.()}>DİNLEMEYİ DURDUR</button></div><p className="panel-note">Tarayıcı destekliyorsa Türkçe konuşmayı metne çevirir. Sürekli arka plan dinlemesi yapmaz.</p></FloatingPanel>}
+      {panels.includes("chat")&&<Panel title={TITLES.chat} onClose={()=>togglePanel("chat")} className="chat-window">
+        <div className="chat-transcript" ref={transcriptRef} aria-live="polite">
+          {messages.length===0&&<p className="chat-empty">Merhaba. Ben JARVIX. Bana yazabilir veya aşağıdaki mikrofonla konuşabilirsin.</p>}
+          {messages.map((m,i)=><div className={"chat-message "+m.role} key={i}><b>{m.role==="user"?"SEN":"JARVIX"}</b><p>{m.content}</p></div>)}
+          {sending&&<div className="chat-message assistant"><b>JARVIX</b><p>Komutunu işliyorum…</p></div>}
+        </div>
+        {error&&<p className="chat-error">{error}</p>}
+        <p className="panel-note">Çalışma şekli: çevrim dışı Türkçe kural/komut motoru. Kelime anlamları için TDK sözlüğüne tekil arama yapılır.</p>
+      </Panel>}
+      {panels.includes("camera")&&<Panel title={TITLES.camera} onClose={()=>togglePanel("camera")}>
+        <video ref={videoRef} className="camera-preview" autoPlay playsInline muted/>
+        <div className="panel-actions">
+          <button onClick={()=>startCamera("user")} disabled={!!cameraStream&&cameraFacing==="user"}>ÖN KAMERA</button>
+          <button onClick={()=>startCamera("environment")} disabled={!!cameraStream&&cameraFacing==="environment"}>ARKA KAMERA</button>
+          <button onClick={stopCamera} disabled={!cameraStream}>KAPAT</button>
+        </div>
+        <p className="panel-note">Durum: {cameraState}. Görüntü yalnızca bu ekranda gösterilir; kamera izni gerekir.</p>
+      </Panel>}
+      {panels.includes("gallery")&&<Panel title={TITLES.gallery} onClose={()=>togglePanel("gallery")}>
+        <label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>
+        {photo&&<div className="media-preview">{photo.type.startsWith("video/")?<video src={photo.url} controls/>:<img src={photo.url} alt="Seçilen medya"/>}<p>{photo.name}</p><button onClick={()=>{URL.revokeObjectURL(photo.url);setPhoto(null)}}>PENCEREYİ KAPAT</button></div>}
+      </Panel>}
+      {panels.includes("memory")&&<Panel title={TITLES.memory} onClose={()=>togglePanel("memory")}>
+        <p className="panel-note">Bu cihazdaki yerel hafıza notları.</p>
+        <div className="memory-add"><input value={memoryDraft} onChange={e=>setMemoryDraft(e.target.value)} placeholder="Hatırlanacak not..."/><button onClick={addMemory}>EKLE</button></div>
+        <div className="memory-list">{memory.map(item=><div key={item.id}><span>{item.text}</span><button onClick={()=>setMemory(m=>m.filter(x=>x.id!==item.id))}>×</button></div>)}</div>
+        <button className="danger-button" onClick={()=>setMemory([])}>TÜM NOTLARI SİL</button>
+      </Panel>}
     </section>
-    <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">GERÇEK DURUM / TARAYICI OTURUMU</span></div><div className="data-grid">
-      <article className="data-panel"><span className="panel-index">01 / CONNECTION</span><h2>Sunucu bağlantısı</h2><strong className={health.state==="online"?"ok":"warn"}>{apiLabel}</strong><p>JARVIX sağlık uç noktası</p></article>
-      <article className="data-panel"><span className="panel-index">02 / AI ENGINE</span><h2>Yapay zekâ motoru</h2><strong className="warn">{modelLabel}</strong><p>Model sunucusu henüz yapılandırılmamış olabilir.</p></article>
-      <article className="data-panel"><span className="panel-index">03 / DEVICE</span><h2>Kamera</h2><strong className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</strong><p>İzin yalnızca kullanıcı etkileşimiyle istenir.</p></article>
-      <article className="data-panel"><span className="panel-index">04 / SESSION</span><h2>Oturum saati</h2><strong>{formatTime(now)}</strong><p>{formatDate(now)}</p></article>
+    <form className="bottom-controls" onSubmit={submit}>
+      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?recognitionRef.current?.stop?.():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"MİKROFON"}</button>
+      <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="JARVIX, ne yapmak istersin?" aria-label="JARVIX komutu" maxLength={4000}/>
+      <button type="submit" disabled={sending||!draft.trim()}>{sending?"İŞLENİYOR":"GÖNDER"}</button>
+    </form>
+    <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">YEREL TÜRKÇE MOTORU</span></div><div className="data-grid">
+      <article className="data-panel"><span className="panel-index">01 / LANGUAGE</span><h2>Türkçe motor</h2><strong className="ok">AKTİF</strong><p>Kelime ve komut kuralları</p></article>
+      <article className="data-panel"><span className="panel-index">02 / AI MODEL</span><h2>Harici model</h2><strong className="muted">KULLANILMIYOR</strong><p>Yanıtlar kural tabanlıdır.</p></article>
+      <article className="data-panel"><span className="panel-index">03 / CAMERA</span><h2>Kamera</h2><strong className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</strong><p>Ön / arka kamera seçimi</p></article>
+      <article className="data-panel"><span className="panel-index">04 / VOICE</span><h2>Ses durumu</h2><strong>{voiceState.toUpperCase()}</strong><p>Tarayıcı Türkçe konuşma sesi</p></article>
     </div></section>
-    <footer className="footer"><span>JARVIX CONTROL SYSTEM</span><span>3D HUD COMPONENT: DEVYUV / JARVIS · MIT</span></footer>
+    <footer className="footer"><span>JARVIX TURKISH CORE / RULE ENGINE</span><span>3D HUD COMPONENT: DEVYUV / JARVIS · MIT</span></footer>
   </main>;
 }
