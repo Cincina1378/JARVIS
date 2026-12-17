@@ -1,6 +1,6 @@
 // JARVIX TURKISH BRAIN — deterministic, offline-first Turkish conversation engine.
 // It does not call an LLM or any generative AI model.
-const normalize = (s) => String(s||"").toLocaleLowerCase("tr-TR").replace(/[’']/g,"").replace(/[^\\p{L}\\p{N}\\s]/gu," ").replace(/\\s+/g," ").trim();
+const normalize = (s) => String(s||"").toLocaleLowerCase("tr-TR").replace(/[’']/g,"").replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim();
 const includesAny = (s, list) => list.some(x => s.includes(x));
 const cap = s => s ? s[0].toLocaleUpperCase("tr-TR")+s.slice(1) : s;
 
@@ -34,10 +34,10 @@ export function respondTurkish(input, context={}) {
     const note=input.replace(/.*?(hafızana kaydet|hafizana kaydet|bunu hatırla|bunu hatirla)/i,"").trim();
     return {answer:note?"Bu bilgiyi hafızaya eklemek için Hafıza bölümünü kullanabilirsin: "+note:"Neyi hatırlamamı istediğini mesajın sonuna ekle."};
   }
-  const meaning=s.match(/^(.+?)\\s+(?:ne demek|anlamı ne|anlami ne)$/u);
+  const meaning=s.match(/^(.+?)\s+(?:ne demek|anlamı ne|anlami ne)$/u);
   if(meaning) return {answer:"'"+meaning[1]+"' kelimesinin TDK Güncel Türkçe Sözlük'teki maddesini arıyorum.",action:{type:"tdk",word:meaning[1]}};
   if(s.startsWith("cümle kur ")||s.startsWith("cumle kur ")) {
-    const raw=input.replace(/^(cümle kur|cumle kur)\\s*/i,"");
+    const raw=input.replace(/^(cümle kur|cumle kur)\s*/i,"");
     return {answer:buildTurkishSentence(raw)};
   }
   if(includesAny(s,["neden","niçin","nasil","nasıl","ne zaman","nerede","kim","kaç","kac"])) {
@@ -47,7 +47,7 @@ export function respondTurkish(input, context={}) {
 }
 
 export function buildTurkishSentence(input) {
-  const words=String(input||"").trim().split(/\\s+/).filter(Boolean);
+  const words=String(input||"").trim().split(/\s+/).filter(Boolean);
   if(!words.length)return "Cümle kurmam için birkaç kelime yaz.";
   const raw=words.join(" ").replace(/[.!?]+$/,"");
   const n=normalize(raw);
