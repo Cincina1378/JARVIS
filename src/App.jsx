@@ -153,7 +153,7 @@ export default function App(){
         }catch{answer="TDK sözlüğüne şu anda erişemiyorum. Kelimeyi sozluk.gov.tr adresinde arayabilirsin."}
       }
       setMessages([...history,{role:"assistant",content:answer}]);
-      speak(answer);
+      if(result.action?.type!=="stop-speaking")speak(answer);
     }catch(e){setError("Komut işlenemedi: "+e.message)}
     finally{setSending(false);draftRef.current=""}
   }
@@ -190,7 +190,6 @@ export default function App(){
               const tip=hand[8],thumb=hand[4],x=1-tip.x,y=tip.y;
               setHandPoint({x,y});
               if(Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055&&Date.now()-handClickRef.current>650){
-                const rect=video.getBoundingClientRect();
                 const target=document.elementFromPoint(window.innerWidth*x,window.innerHeight*y)?.closest("[data-hand-key],button,input,[role="+"button"+"]");
                 if(target&&!target.disabled){handClickRef.current=Date.now();target.click();if(target.matches("input"))target.focus()}
               }
