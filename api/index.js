@@ -1,4 +1,7 @@
-const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;\nconst ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID;\nconst ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";\nconst MODEL_URL = process.env.JARVIX_MODEL_URL;
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
+const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID;
+const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
+const MODEL_URL = process.env.JARVIX_MODEL_URL;
 const MODEL_NAME = process.env.JARVIX_MODEL_NAME || "qwen2.5:3b";
 const MODEL_TOKEN = process.env.JARVIX_MODEL_TOKEN;
 
@@ -19,7 +22,8 @@ export default async function handler(req, res) {
         model: MODEL_URL ? MODEL_NAME : "not_configured",
         provider: MODEL_URL ? "self_hosted" : "none",
         inference_configured: Boolean(MODEL_URL),
-        paid_api_required: false,\n        voice_provider: ELEVENLABS_API_KEY && ELEVENLABS_VOICE_ID ? "elevenlabs" : "browser_fallback"
+        paid_api_required: false,
+        voice_provider: ELEVENLABS_API_KEY && ELEVENLABS_VOICE_ID ? "elevenlabs" : "browser_fallback"
       });
     }
     return json(res, 200, { ok: true, service: "JARVIX", provider: "self_hosted" });
