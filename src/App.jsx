@@ -177,7 +177,8 @@ export default function App(){
       try{
         const {FilesetResolver,HandLandmarker}=await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
         const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-        tracker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.55,minTrackingConfidence:.5});
+        const modelOptions={baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"},runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.55,minTrackingConfidence:.5};
+        try{tracker=await HandLandmarker.createFromOptions(vision,{...modelOptions,baseOptions:{...modelOptions.baseOptions,delegate:"GPU"}})}catch{tracker=await HandLandmarker.createFromOptions(vision,{...modelOptions,baseOptions:{...modelOptions.baseOptions,delegate:"CPU"}})}
         if(stopped){tracker.close();return}
         handLandmarkerRef.current=tracker;setHandStatus("El takibi aktif");
         const loop=()=>{
@@ -206,14 +207,14 @@ export default function App(){
     <div className="scanlines" aria-hidden="true"/>
     <header className="topbar">
       <div className="brand"><span className="brand-mark">JX</span><span><strong>JARVIX</strong><small>PERSONAL INTELLIGENCE SYSTEM</small></span></div>
-      <div className="top-meta"><span className="live-dot"/><span>TÜRKÇE KURAL MOTORU</span><span className="top-divider"/><span>{dateText(now)}</span><strong className="clock">{timeText(now)}</strong></div>
+      <div className="top-meta"><span className="live-dot"/><span>YEREL TÜRKÇE ZEKA</span><span className="top-divider"/><span>{dateText(now)}</span><strong className="clock">{timeText(now)}</strong></div>
     </header>
     <nav className="module-bar">{Object.entries(TITLES).map(([id,title])=><button key={id} className={panels.includes(id)?"active":""} onClick={()=>togglePanel(id)}>{title}</button>)}</nav>
     <section className="hero">
       <aside className="side-info left-info">
         <div className="section-kicker">SYSTEM MONITOR</div>
         <div className="readout"><span>DİL MOTORU</span><b className="ok">ÇALIŞIYOR</b></div>
-        <div className="readout"><span>HARİCİ MODEL</span><b className="muted">KULLANILMIYOR</b></div>
+        <div className="readout"><span>YEREL ZEKA</span><b className="ok">AKTİF</b></div>
         <div className="readout"><span>KAMERA</span><b className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</b></div>
         <div className="side-line"/>
         <div className="section-kicker">KOMUTLAR</div><p>Yazarak veya mikrofonla konuş. Kameraya “ön kameraya geç” ya da “arka kameraya geç” diyebilirsin.</p>
@@ -221,11 +222,11 @@ export default function App(){
       <div className="core-stage">
         <div className="core-label top-label">JARVIX / TURKISH CORE</div><div className="core-orbit orbit-a"/><div className="core-orbit orbit-b"/>
         <div className="reactor-wrap"><ArcReactor/></div>
-        <div className="core-label bottom-label"><span className="pulse-dot"/>LOCAL RULE ENGINE</div>
+        <div className="core-label bottom-label"><span className="pulse-dot"/>LOCAL TURKISH INTELLIGENCE</div>
       </div>
       <aside className="side-info right-info">
-        <div className="section-kicker">SYSTEM STATUS</div><div className="model-state">MODEL YOK</div>
-        <p>Konuşma; Türkçe kelime bilgisi, dil kuralları, komutlar ve TDK kelime aramasıyla oluşturulur. Harici üretken yapay zekâ kullanılmaz.</p>
+        <div className="section-kicker">SYSTEM STATUS</div><div className="model-state">YEREL ZEKA MOTORU</div>
+        <p>Konuşma; yerel Türkçe niyet analizi, kelime kuralları, komutlar, hafıza ve TDK aramasıyla yürütülür. Bulut modeli kullanılmaz.</p>
         <div className="side-line"/><div className="section-kicker">SESSION</div>
         <div className="readout"><span>HAFIZA KAYDI</span><b>{memory.length}</b></div><div className="readout"><span>AÇIK PENCERE</span><b>{panels.length}</b></div>
       </aside>
@@ -273,9 +274,9 @@ export default function App(){
       <input value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder={micActive?(interimTranscript||"Dinliyorum… konuşmaya devam et"):"JARVIX, ne yapmak istersin?"} aria-label="JARVIX komutu" maxLength={4000}/>
       <button type="submit" disabled={sending||!draft.trim()}>{sending?"İŞLENİYOR":"GÖNDER"}</button>
     </form>
-    <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">YEREL TÜRKÇE MOTORU</span></div><div className="data-grid">
+    <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">YEREL TÜRKÇE ZEKA</span></div><div className="data-grid">
       <article className="data-panel"><span className="panel-index">01 / LANGUAGE</span><h2>Türkçe motor</h2><strong className="ok">AKTİF</strong><p>Kelime ve komut kuralları</p></article>
-      <article className="data-panel"><span className="panel-index">02 / AI MODEL</span><h2>Harici model</h2><strong className="muted">KULLANILMIYOR</strong><p>Yanıtlar kural tabanlıdır.</p></article>
+      <article className="data-panel"><span className="panel-index">02 / AI MODEL</span><h2>Yerel dil zekâsı</h2><strong className="ok">AKTİF</strong><p>Kelime ve niyet analizi; çevrim dışı kurallar.</p></article>
       <article className="data-panel"><span className="panel-index">03 / CAMERA</span><h2>Kamera</h2><strong className={cameraStream?"ok":"muted"}>{cameraState.toUpperCase()}</strong><p>Ön / arka kamera seçimi</p></article>
       <article className="data-panel"><span className="panel-index">04 / VOICE</span><h2>Ses durumu</h2><strong>{voiceState.toUpperCase()}</strong><p>Tarayıcı Türkçe konuşma sesi</p></article>
     </div></section>
