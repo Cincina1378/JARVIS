@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import ArcReactor from "./components/ArcReactor.jsx";\nimport { analyzeTurkishText, buildSentenceFromWords, createTurkishSystemHint } from "./turkish-core.js";
+import ArcReactor from "./components/ArcReactor.jsx";
+import { analyzeTurkishText, buildSentenceFromWords, createTurkishSystemHint } from "./turkish-core.js";
 
 const INITIAL_PANELS = ["chat", "camera", "gallery", "memory", "voice", "language"];
 const TITLES = { chat:"JARVIX AI", camera:"CAMERA INPUT", gallery:"PHOTO / FILE WINDOW", memory:"PERSONAL MEMORY", voice:"VOICE CONTROL", language:"TURKISH CORE" };
@@ -46,7 +47,10 @@ export default function App() {
   const [photo,setPhoto]=useState(null);
   const [voiceState,setVoiceState]=useState("Hazır değil");
   const [memory,setMemory]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-memory")||"[]")}catch{return[]}});
-  const [memoryDraft,setMemoryDraft]=useState("");\n  const [languageDraft,setLanguageDraft]=useState("hava bugün güzel");\n  const [languageOutput,setLanguageOutput]=useState("Bugün hava çok güzel.");\n  const [languageAnalysis,setLanguageAnalysis]=useState(()=>analyzeTurkishText("hava bugün güzel"));
+  const [memoryDraft,setMemoryDraft]=useState("");
+  const [languageDraft,setLanguageDraft]=useState("hava bugün güzel");
+  const [languageOutput,setLanguageOutput]=useState("Bugün hava çok güzel.");
+  const [languageAnalysis,setLanguageAnalysis]=useState(()=>analyzeTurkishText("hava bugün güzel"));
 
   useEffect(()=>{
     const timer=window.setInterval(()=>setNow(new Date()),1000);
