@@ -191,8 +191,8 @@ export default function App(){
               setHandPoint({x,y});
               if(Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055&&Date.now()-handClickRef.current>650){
                 const rect=video.getBoundingClientRect();
-                const target=document.elementFromPoint(rect.left+x*rect.width,rect.top+y*rect.height)?.closest("[data-hand-key]");
-                if(target){handClickRef.current=Date.now();target.click()}
+                const target=document.elementFromPoint(window.innerWidth*x,window.innerHeight*y)?.closest("[data-hand-key],button,input,[role="+"button"+"]");
+                if(target&&!target.disabled){handClickRef.current=Date.now();target.click();if(target.matches("input"))target.focus()}
               }
             }else setHandPoint(null);
           }
