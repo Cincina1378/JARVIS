@@ -21,3 +21,12 @@
 @media(max-width:850px){.hero{grid-template-columns:1fr 1.4fr;min-height:410px}.right-info{display:none}.core-stage{height:390px}.data-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{grid-template-columns:1fr}.chat-window{grid-column:span 1}}
 @media(max-width:600px){.topbar{min-height:62px}.top-meta{gap:7px;font-size:7px}.top-meta .top-divider,.top-meta>span:nth-last-child(2){display:none}.brand-mark{width:34px;height:34px}.brand strong{font-size:14px}.brand small{font-size:6px}.hero{display:flex;flex-direction:column;gap:0;padding:0 12px}.core-stage{order:1;width:100%;height:330px}.left-info{order:2;width:100%;min-height:0;padding:10px 0;display:grid;grid-template-columns:1fr 1fr;column-gap:12px}.left-info .section-kicker:nth-of-type(2),.left-info .side-line,.left-info p{display:none}.left-info .readout{font-size:8px}.module-dock,.workspace,.data-section{padding-left:12px;padding-right:12px}.workspace{gap:9px}.floating-panel{resize:vertical;max-height:440px}.data-grid{grid-template-columns:1fr 1fr;gap:7px}.data-panel{padding:10px;min-height:118px}.data-panel h2{font-size:9px}.data-panel strong{font-size:9px}.data-caption{font-size:7px;max-width:100px;text-align:right}.data-heading h1{font-size:13px}.footer{flex-wrap:wrap;font-size:7px}}
 @media(prefers-reduced-motion:reduce){.orbit-b{animation:none}}
+
+/* Bottom command console */
+.bottom-controls{position:sticky;bottom:0;z-index:30;display:flex;gap:9px;max-width:1500px;margin:0 auto;padding:12px clamp(14px,3vw,48px);background:rgba(2,9,16,.97);border-top:1px solid var(--cyan);box-shadow:0 -12px 36px #0009;backdrop-filter:blur(16px)}
+.bottom-controls input{flex:1;min-width:0;background:#06121d;border:1px solid var(--line);color:#e5fbff;padding:13px;font:12px 'Share Tech Mono',monospace;outline:none}
+.bottom-controls input:focus{border-color:var(--cyan)}
+.bottom-controls button{background:#0b3141;border:1px solid var(--cyan);color:var(--cyan);padding:10px 14px;font:9px Orbitron;letter-spacing:1px;white-space:nowrap}
+.bottom-controls button:disabled{opacity:.4}
+.bottom-controls .mic-active{border-color:#ff9d70;color:#ffb28f;box-shadow:0 0 16px #ff875033}
+@media(max-width:600px){.bottom-controls{padding:9px 10px;gap:6px}.bottom-controls button{padding:10px 8px;font-size:8px}.bottom-controls input{padding:10px;font-size:11px}}
