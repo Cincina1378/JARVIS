@@ -9,7 +9,7 @@ export const TURKISH_LEXICON = {
   nezaket:["lütfen","efendim","teşekkürler","rica ederim","merhaba"]
 };
 const categories = new Map(Object.entries(TURKISH_LEXICON).flatMap(([kind,words])=>words.map(word=>[word,kind])));
-const clean = value => String(value||"").toLocaleLowerCase("tr-TR").replace(/[^\\p{L}\\p{N}\\s'-]/gu," ").replace(/\\s+/g," ").trim();
+const clean = value => String(value||"").toLocaleLowerCase("tr-TR").replace(/[^\p{L}\p{N}\s'-]/gu," ").replace(/\s+/g," ").trim();
 export function analyzeTurkishText(input) {
   return clean(input).split(" ").filter(Boolean).map(word=>({word,category:categories.get(word)||"bilinmeyen",known:categories.has(word)}));
 }
@@ -30,5 +30,5 @@ export function createTurkishSystemHint(input) {
   const tokens=analyzeTurkishText(input), known=tokens.filter(x=>x.known), unknown=tokens.filter(x=>!x.known);
   return ["JARVIX TURKISH CORE: Türkçe ön işleme katmanı. Doğal Türkçe söz dizimi ve ek uyumuna dikkat et.",
     known.length?"Tanımlanan kelimeler: "+known.map(x=>x.word+" ("+x.category+")").join(", "):"",
-    unknown.length?"Sözlükte bulunmayan kelimeler: "+unknown.map(x=>x.word).join(", ")+". Bunları bağlamdan değerlendir.":""].filter(Boolean).join("\\n");
+    unknown.length?"Sözlükte bulunmayan kelimeler: "+unknown.map(x=>x.word).join(", ")+". Bunları bağlamdan değerlendir.":""].filter(Boolean).join("\n");
 }
