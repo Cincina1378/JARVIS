@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import ArcReactor from "./components/ArcReactor.jsx";
+import ArcReactor from "./components/ArcReactor.jsx";\nimport { analyzeTurkishText, buildSentenceFromWords, createTurkishSystemHint } from "./turkish-core.js";
 
-const INITIAL_PANELS = ["chat", "camera", "gallery", "memory", "voice"];
-const TITLES = { chat:"JARVIX AI", camera:"CAMERA INPUT", gallery:"PHOTO / FILE WINDOW", memory:"PERSONAL MEMORY", voice:"VOICE CONTROL" };
+const INITIAL_PANELS = ["chat", "camera", "gallery", "memory", "voice", "language"];
+const TITLES = { chat:"JARVIX AI", camera:"CAMERA INPUT", gallery:"PHOTO / FILE WINDOW", memory:"PERSONAL MEMORY", voice:"VOICE CONTROL", language:"TURKISH CORE" };
 
 function formatDate(date) {
   return new Intl.DateTimeFormat("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(date);
@@ -46,7 +46,7 @@ export default function App() {
   const [photo,setPhoto]=useState(null);
   const [voiceState,setVoiceState]=useState("Hazır değil");
   const [memory,setMemory]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-memory")||"[]")}catch{return[]}});
-  const [memoryDraft,setMemoryDraft]=useState("");
+  const [memoryDraft,setMemoryDraft]=useState("");\n  const [languageDraft,setLanguageDraft]=useState("hava bugün güzel");\n  const [languageOutput,setLanguageOutput]=useState("Bugün hava çok güzel.");\n  const [languageAnalysis,setLanguageAnalysis]=useState(()=>analyzeTurkishText("hava bugün güzel"));
 
   useEffect(()=>{
     const timer=window.setInterval(()=>setNow(new Date()),1000);
@@ -82,12 +82,21 @@ export default function App() {
     recognition.onend=()=>{if(voiceState==="Dinliyor")setVoiceState("Hazır")};
     recognitionRef.current=recognition;recognition.start();
   }
-  function speak(text){if(!("speechSynthesis" in window)){setVoiceState("Sesli yanıt desteklenmiyor");return}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="tr-TR";u.rate=1.12;window.speechSynthesis.speak(u)}
+  async function speak(text){
+    if(!text)return;
+    try{
+      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"speech",text})});
+      if(response.ok){const blob=await response.blob();const url=URL.createObjectURL(blob);const audio=new Audio(url);audio.onended=()=>URL.revokeObjectURL(url);await audio.play();setVoiceState("ElevenLabs ses motoru aktif");return;}
+    }catch{}
+    if(!("speechSynthesis" in window)){setVoiceState("Sesli yanıt desteklenmiyor");return;}
+    window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="tr-TR";u.rate=1.12;window.speechSynthesis.speak(u);
+  }
+  function composeTurkish(){const result=buildSentenceFromWords(languageDraft);setLanguageOutput(result);setLanguageAnalysis(analyzeTurkishText(languageDraft));}
   async function sendMessage(event){
     event.preventDefault();const text=draft.trim();if(!text||sending)return;
     const next=[...messages,{role:"user",content:text}];setMessages(next);setDraft("");setSending(true);setChatError("");statusRef.current="thinking";
     try{
-      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"system",content:"Sen JARVIX'sin. Türkçe konuş. Açık, doğru ve güvenli yanıt ver. Yapmadığın işlemleri yapmış gibi gösterme."},...next]})});
+      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"system",content:"Sen JARVIX'sin. Türkçe konuş. Açık, doğru ve güvenli yanıt ver. Yapmadığın işlemleri yapmış gibi gösterme. "+createTurkishSystemHint(text)},...next]})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||"Model isteği başarısız.");
       setMessages([...next,{role:"assistant",content:data.answer}]);statusRef.current="speaking";speak(data.answer);
     }catch(error){setChatError(error.message||"Model sunucusuna bağlanılamadı.");statusRef.current="idle"}
@@ -137,6 +146,7 @@ export default function App() {
       {panels.includes("camera")&&<FloatingPanel id="camera" title={TITLES.camera} onClose={()=>togglePanel("camera")}><video ref={videoRef} className="camera-preview" autoPlay playsInline muted/><div className="panel-actions"><button onClick={startCamera} disabled={!!cameraStream}>KAMERAYI AÇ</button><button onClick={stopCamera} disabled={!cameraStream}>KAPAT</button></div><p className="panel-note">Durum: {cameraState}. Kamera yalnızca sen açtığında ve izin verdiğinde çalışır.</p></FloatingPanel>}
       {panels.includes("gallery")&&<FloatingPanel id="gallery" title={TITLES.gallery} onClose={()=>togglePanel("gallery")}><label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>{photo&&<div className="media-preview">{photo.type.startsWith("video/")?<video src={photo.url} controls/>:<img src={photo.url} alt="Seçilen medya"/>}<p>{photo.name}</p><button onClick={()=>{URL.revokeObjectURL(photo.url);setPhoto(null)}}>PENCEREYİ KAPAT</button></div>}<p className="panel-note">Seçilen dosya bu oturumda görüntülenir; henüz yapay zekâ görsel analizi bağlı değildir.</p></FloatingPanel>}
       {panels.includes("memory")&&<FloatingPanel id="memory" title={TITLES.memory} onClose={()=>togglePanel("memory")}><p className="panel-note">Bu tarayıcıda yerel olarak saklanan notlar. Buraya eklediğin bilgileri görüntüleyebilir ve silebilirsin.</p><div className="memory-add"><input value={memoryDraft} onChange={e=>setMemoryDraft(e.target.value)} placeholder="Hatırlanacak not..."/><button onClick={addMemory}>EKLE</button></div><div className="memory-list">{memory.map(item=><div key={item.id}><span>{item.text}</span><button onClick={()=>removeMemory(item.id)} aria-label="Notu sil">×</button></div>)}</div><button className="danger-button" onClick={()=>setMemory([])}>TÜM YEREL NOTLARI SİL</button></FloatingPanel>}
+      {panels.includes("language")&&<FloatingPanel id="language" title={TITLES.language} onClose={()=>togglePanel("language")}><p className="panel-note">Yerel Türkçe kelime veritabanı. Kelimeleri türlerine ayırır ve temel kalıplarla cümle kurar.</p><div className="memory-add"><input value={languageDraft} onChange={e=>setLanguageDraft(e.target.value)} placeholder="Örn. hava bugün güzel"/><button onClick={composeTurkish}>CÜMLE KUR</button></div><div className="chat-message assistant"><b>JARVIX TURKISH CORE</b><p>{languageOutput}</p></div><div className="memory-list">{languageAnalysis.map((item,i)=><div key={i}><span>{item.word}</span><b>{item.category}</b></div>)}</div><p className="panel-note">Başlangıç sözlüğüdür; kapsamlı dilbilgisi ve serbest cümle üretimi modelle birlikte çalışır.</p></FloatingPanel>}
       {panels.includes("voice")&&<FloatingPanel id="voice" title={TITLES.voice} onClose={()=>togglePanel("voice")}><div className="voice-status">{voiceState}</div><div className="panel-actions"><button onClick={startVoice}>KONUŞARAK YAZ</button><button onClick={()=>recognitionRef.current?.stop?.()}>DİNLEMEYİ DURDUR</button></div><p className="panel-note">Tarayıcı destekliyorsa Türkçe konuşmayı metne çevirir. Sürekli arka plan dinlemesi yapmaz.</p></FloatingPanel>}
     </section>
     <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">GERÇEK DURUM / TARAYICI OTURUMU</span></div><div className="data-grid">
