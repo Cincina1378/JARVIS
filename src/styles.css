@@ -23,7 +23,7 @@
 @media(prefers-reduced-motion:reduce){.orbit-b{animation:none}}
 
 /* Bottom command console */
-.bottom-controls{position:sticky;bottom:0;z-index:30;display:flex;gap:9px;max-width:1500px;margin:0 auto;padding:12px clamp(14px,3vw,48px);background:rgba(2,9,16,.97);border-top:1px solid var(--cyan);box-shadow:0 -12px 36px #0009;backdrop-filter:blur(16px)}
+.bottom-controls{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;z-index:30;display:flex;gap:9px;max-width:1500px;margin:0 auto;padding:12px clamp(14px,3vw,48px);background:rgba(2,9,16,.97);border-top:1px solid var(--cyan);box-shadow:0 -12px 36px #0009;backdrop-filter:blur(16px)}
 .bottom-controls input{flex:1;min-width:0;background:#06121d;border:1px solid var(--line);color:#e5fbff;padding:13px;font:12px 'Share Tech Mono',monospace;outline:none}
 .bottom-controls input:focus{border-color:var(--cyan)}
 .bottom-controls button{background:#0b3141;border:1px solid var(--cyan);color:var(--cyan);padding:10px 14px;font:9px Orbitron;letter-spacing:1px;white-space:nowrap}
