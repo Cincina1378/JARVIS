@@ -6,6 +6,7 @@ const PANELS = ["chat","camera","gallery","memory"];
 const TITLES = {chat:"JARVIX SOHBET",camera:"KAMERA",gallery:"GALERİ",memory:"HAFIZA"};
 const dateText = d => new Intl.DateTimeFormat("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(d);
 const timeText = d => new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(d);
+const HAND_ROWS = ["QWERTYUIOPĞÜ","ASDFGHJKLŞİ","ZXCVBNMÖÇ"];
 
 function Panel({title,onClose,children,className=""}) {
   return <section className={"floating-panel "+className}>
@@ -30,18 +31,25 @@ export default function App(){
   const [voiceState,setVoiceState]=useState("Hazır");
   const [micActive,setMicActive]=useState(false);
   const [interimTranscript,setInterimTranscript]=useState("");
+  const [handControl,setHandControl]=useState(false);
+  const [handStatus,setHandStatus]=useState("Kapalı");
+  const [handPoint,setHandPoint]=useState(null);
   const draftRef=useRef("");
   const keepListeningRef=useRef(false);
   const videoRef=useRef(null);
   const recognitionRef=useRef(null);
   const transcriptRef=useRef(null);
+  const handLandmarkerRef=useRef(null);
+  const handFrameRef=useRef(0);
+  const handClickRef=useRef(0);
+  const voiceSendTimerRef=useRef(null);
 
   useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(t)},[]);
   useEffect(()=>{localStorage.setItem("jarvix-chat",JSON.stringify(messages.slice(-100)))},[messages]);
   useEffect(()=>{localStorage.setItem("jarvix-memory",JSON.stringify(memory))},[memory]);
   useEffect(()=>{if(videoRef.current&&cameraStream)videoRef.current.srcObject=cameraStream},[cameraStream,panels]);
   useEffect(()=>{if(transcriptRef.current)transcriptRef.current.scrollTop=transcriptRef.current.scrollHeight},[messages,sending]);
-  useEffect(()=>()=>{keepListeningRef.current=false;cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
+  useEffect(()=>()=>{keepListeningRef.current=false;window.clearTimeout(voiceSendTimerRef.current);cancelAnimationFrame(handFrameRef.current);handLandmarkerRef.current?.close?.();cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
 
   function togglePanel(id){setPanels(p=>p.includes(id)?p.filter(x=>x!==id):[...p,id])}
   async function startCamera(facing){
@@ -54,15 +62,18 @@ export default function App(){
     }catch(e){setCameraState(e.name==="NotAllowedError"?"Kamera izni reddedildi":"Kamera açılamadı")}
   }
   function stopCamera(){cameraStream?.getTracks().forEach(t=>t.stop());setCameraStream(null);setCameraState("Kapalı")}
+  function stopSpeaking(){window.speechSynthesis?.cancel?.();setVoiceState(keepListeningRef.current?"Eller serbest: dinliyorum":"Hazır")}
   function speak(text){
     if(!text||!("speechSynthesis" in window))return;
     window.speechSynthesis.cancel();
     const utterance=new SpeechSynthesisUtterance(text);
-    utterance.lang="tr-TR";utterance.rate=1.02;utterance.pitch=0.94;
-    const voice=window.speechSynthesis.getVoices().find(v=>v.lang?.toLowerCase().startsWith("tr"));
+    utterance.lang="tr-TR";utterance.rate=0.94;utterance.pitch=0.98;utterance.volume=1;
+    const voices=window.speechSynthesis.getVoices().filter(v=>v.lang?.toLowerCase().startsWith("tr"));
+    const voice=voices.find(v=>/yelda|tolga|google türkçe|turkish/i.test(v.name))||voices[0];
     if(voice)utterance.voice=voice;
     utterance.onstart=()=>setVoiceState("JARVIX konuşuyor");
-    utterance.onend=()=>setVoiceState("Hazır");
+    utterance.onend=()=>setVoiceState(keepListeningRef.current?"Eller serbest: dinliyorum":"Hazır");
+    utterance.onerror=()=>setVoiceState(keepListeningRef.current?"Eller serbest: dinliyorum":"Hazır");
     window.speechSynthesis.speak(utterance);
   }
   function stopVoice(){
@@ -85,16 +96,20 @@ export default function App(){
           const part=e.results[i][0]?.transcript||"";
           if(e.results[i].isFinal)finalText+=part;else interimText+=part;
         }
-        if(interimText)setInterimTranscript(interimText);
+        if(interimText){setInterimTranscript(interimText);if(window.speechSynthesis?.speaking)stopSpeaking();}
         if(finalText.trim()){
           setInterimTranscript("");
           const spoken=finalText.trim();
-          if(/^(jarvix\s*)?(gönder|mesajı gönder|komutu gönder)[.! ]*$/i.test(spoken)){
-            const ready=draftRef.current.trim();
-            if(ready)sendText(ready);
+          if(/^(jarvix\s*)?(sus|dur|konuşmayı kes|sesi kes)[.! ]*$/i.test(spoken)){
+            stopSpeaking();
+          }else if(/^(jarvix\s*)?(gönder|mesajı gönder|komutu gönder)[.! ]*$/i.test(spoken)){
+            window.clearTimeout(voiceSendTimerRef.current);
+            const ready=draftRef.current.trim();if(ready)sendText(ready);
           }else{
             const next=(draftRef.current+(draftRef.current&&!/\s$/.test(draftRef.current)?" ":"")+spoken).trimStart();
             draftRef.current=next;setDraft(next);
+            window.clearTimeout(voiceSendTimerRef.current);
+            voiceSendTimerRef.current=window.setTimeout(()=>{const ready=draftRef.current.trim();if(ready)sendText(ready)},1350);
           }
         }
       };
@@ -113,6 +128,7 @@ export default function App(){
     launch();
   }
   async function sendText(raw){
+    window.clearTimeout(voiceSendTimerRef.current);
     const text=String(raw||"").trim();
     if(!text||sending)return;
     const userMessage={role:"user",content:text};
@@ -141,6 +157,49 @@ export default function App(){
   }
   function submit(e){e.preventDefault();sendText(draft)}
   function addMemory(){const value=memoryDraft.trim();if(!value)return;setMemory(m=>[...m,{id:Date.now(),text:value}]);setMemoryDraft("")}
+  async function enableHandControl(){if(!cameraStream)await startCamera("user");setHandControl(true);setHandStatus("El modeli yükleniyor")}
+  function disableHandControl(){setHandControl(false);setHandStatus("Kapalı");setHandPoint(null);cancelAnimationFrame(handFrameRef.current);handLandmarkerRef.current?.close?.();handLandmarkerRef.current=null}
+  function typeHandKey(key){
+    if(key==="GÖNDER"){sendText(draftRef.current);return}
+    let next=draftRef.current;
+    if(key==="⌫")next=Array.from(next).slice(0,-1).join("");
+    else if(key==="BOŞLUK")next+=" ";
+    else if(key==="TEMİZLE")next="";
+    else next+=key;
+    draftRef.current=next;setDraft(next);
+  }
+  useEffect(()=>{
+    if(!handControl||!cameraStream)return;
+    let stopped=false,lastVideoTime=-1,tracker=null;
+    (async()=>{
+      try{
+        const {FilesetResolver,HandLandmarker}=await import(/* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+        const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+        tracker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numHands:1,minHandDetectionConfidence:.55,minTrackingConfidence:.5});
+        if(stopped){tracker.close();return}
+        handLandmarkerRef.current=tracker;setHandStatus("El takibi aktif");
+        const loop=()=>{
+          if(stopped)return;
+          const video=videoRef.current;
+          if(video&&video.readyState>=2&&video.currentTime!==lastVideoTime){
+            lastVideoTime=video.currentTime;
+            const result=tracker.detectForVideo(video,performance.now()),hand=result.landmarks?.[0];
+            if(hand){
+              const tip=hand[8],thumb=hand[4],x=1-tip.x,y=tip.y;
+              setHandPoint({x,y});
+              if(Math.hypot(tip.x-thumb.x,tip.y-thumb.y)<.055&&Date.now()-handClickRef.current>650){
+                const rect=video.getBoundingClientRect();
+                const target=document.elementFromPoint(rect.left+x*rect.width,rect.top+y*rect.height)?.closest("[data-hand-key]");
+                if(target){handClickRef.current=Date.now();target.click()}
+              }
+            }else setHandPoint(null);
+          }
+          handFrameRef.current=requestAnimationFrame(loop);
+        };loop();
+      }catch(err){setHandStatus("El takibi açılamadı: "+(err?.message||"bağlantı/model hatası"))}
+    })();
+    return()=>{stopped=true;cancelAnimationFrame(handFrameRef.current);tracker?.close?.();handLandmarkerRef.current=null};
+  },[handControl,cameraStream]);
 
   return <main className="jarvix">
     <div className="scanlines" aria-hidden="true"/>
@@ -182,13 +241,20 @@ export default function App(){
         <p className="panel-note">Çalışma şekli: çevrim dışı Türkçe kural/komut motoru. Kelime anlamları için TDK sözlüğüne tekil arama yapılır. {interimTranscript&&<span className="live-transcript"> Şu an algılanıyor: {interimTranscript}</span>}</p>
       </Panel>}
       {panels.includes("camera")&&<Panel title={TITLES.camera} onClose={()=>togglePanel("camera")}>
-        <video ref={videoRef} className="camera-preview" autoPlay playsInline muted/>
-        <div className="panel-actions">
+        <div className="hand-video-stage">
+          <video ref={videoRef} className="camera-preview" autoPlay playsInline muted/>
+          {handControl&&<div className="hand-keyboard" aria-label="El hareketiyle yazma klavyesi">
+            {HAND_ROWS.map((row,i)=><div className="hand-key-row" key={i}>{Array.from(row).map(key=><button type="button" data-hand-key="true" key={key} onClick={()=>typeHandKey(key)}>{key}</button>)}</div>)}
+            <div className="hand-key-row hand-special">{["⌫","BOŞLUK","TEMİZLE","GÖNDER"].map(key=><button type="button" data-hand-key="true" key={key} onClick={()=>typeHandKey(key)}>{key}</button>)}</div>
+          </div>}
+          {handControl&&handPoint&&<div className="hand-cursor" style={{left:(handPoint.x*100)+"%",top:(handPoint.y*100)+"%"}}/>}
+        </div>
+        <div className="panel-actions">\n          <button onClick={handControl?disableHandControl:enableHandControl}>{handControl?"EL KONTROLÜNÜ KAPAT":"EL KONTROLÜNÜ AÇ"}</button>
           <button onClick={()=>startCamera("user")} disabled={!!cameraStream&&cameraFacing==="user"}>ÖN KAMERA</button>
           <button onClick={()=>startCamera("environment")} disabled={!!cameraStream&&cameraFacing==="environment"}>ARKA KAMERA</button>
           <button onClick={stopCamera} disabled={!cameraStream}>KAPAT</button>
         </div>
-        <p className="panel-note">Durum: {cameraState}. Görüntü yalnızca bu ekranda gösterilir; kamera izni gerekir.</p>
+        <p className="panel-note">Durum: {cameraState}. El kontrolü: {handStatus}. Kamera görüntüsü ve el takibi cihazda işlenir.</p>
       </Panel>}
       {panels.includes("gallery")&&<Panel title={TITLES.gallery} onClose={()=>togglePanel("gallery")}>
         <label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>
@@ -202,7 +268,7 @@ export default function App(){
       </Panel>}
     </section>
     <form className="bottom-controls" onSubmit={submit}>
-      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?stopVoice():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"EL SERBEST YAZ"}</button>
+      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?stopVoice():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"CANLI KONUŞ"}</button>\n      <button type="button" className="stop-speech-button" onClick={stopSpeaking}>SUSTUR</button>
       <input value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder={micActive?(interimTranscript||"Dinliyorum… konuşmaya devam et"):"JARVIX, ne yapmak istersin?"} aria-label="JARVIX komutu" maxLength={4000}/>
       <button type="submit" disabled={sending||!draft.trim()}>{sending?"İŞLENİYOR":"GÖNDER"}</button>
     </form>
