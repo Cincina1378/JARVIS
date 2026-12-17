@@ -1,4 +1,4 @@
-const MODEL_URL = process.env.JARVIX_MODEL_URL;
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;\nconst ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID;\nconst ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";\nconst MODEL_URL = process.env.JARVIX_MODEL_URL;
 const MODEL_NAME = process.env.JARVIX_MODEL_NAME || "qwen2.5:3b";
 const MODEL_TOKEN = process.env.JARVIX_MODEL_TOKEN;
 
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
         model: MODEL_URL ? MODEL_NAME : "not_configured",
         provider: MODEL_URL ? "self_hosted" : "none",
         inference_configured: Boolean(MODEL_URL),
-        paid_api_required: false
+        paid_api_required: false,\n        voice_provider: ELEVENLABS_API_KEY && ELEVENLABS_VOICE_ID ? "elevenlabs" : "browser_fallback"
       });
     }
     return json(res, 200, { ok: true, service: "JARVIX", provider: "self_hosted" });
@@ -35,6 +35,29 @@ export default async function handler(req, res) {
       error: "JARVIX'in kendi model sunucusu henüz yapılandırılmadı.",
       code: "MODEL_NOT_CONFIGURED"
     });
+  }
+
+  if (req.body?.action === "speech") {
+    const text = typeof req.body?.text === "string" ? req.body.text.trim().slice(0, 2500) : "";
+    if (!text) return json(res, 400, { error: "Seslendirilecek metin gerekli." });
+    if (!ELEVENLABS_API_KEY || !ELEVENLABS_VOICE_ID) return json(res, 503, { error: "ElevenLabs yapılandırılmadı.", code: "VOICE_NOT_CONFIGURED" });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    try {
+      const upstream = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(ELEVENLABS_VOICE_ID), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "xi-api-key": ELEVENLABS_API_KEY, "Accept": "audio/mpeg" },
+        signal: controller.signal,
+        body: JSON.stringify({ text, model_id: ELEVENLABS_MODEL_ID, voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true } })
+      });
+      if (!upstream.ok) return json(res, 502, { error: "ElevenLabs ses isteği başarısız.", upstream_status: upstream.status });
+      const audio = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader("Content-Type", "audio/mpeg");
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).send(audio);
+    } catch (error) {
+      return json(res, error?.name === "AbortError" ? 504 : 502, { error: "Ses servisine ulaşılamadı." });
+    } finally { clearTimeout(timeout); }
   }
 
   const messages = req.body?.messages;
