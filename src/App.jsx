@@ -29,6 +29,9 @@ export default function App(){
   const [memoryDraft,setMemoryDraft]=useState("");
   const [voiceState,setVoiceState]=useState("Hazır");
   const [micActive,setMicActive]=useState(false);
+  const [interimTranscript,setInterimTranscript]=useState("");
+  const draftRef=useRef("");
+  const keepListeningRef=useRef(false);
   const videoRef=useRef(null);
   const recognitionRef=useRef(null);
   const transcriptRef=useRef(null);
@@ -62,16 +65,52 @@ export default function App(){
     utterance.onend=()=>setVoiceState("Hazır");
     window.speechSynthesis.speak(utterance);
   }
+  function stopVoice(){
+    keepListeningRef.current=false;
+    recognitionRef.current?.stop?.();
+    setMicActive(false);setInterimTranscript("");setVoiceState("Hazır");
+  }
   function startVoice(){
     const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SpeechRecognition){setVoiceState("Bu tarayıcı mikrofonla yazmayı desteklemiyor");return}
-    const rec=new SpeechRecognition();
-    rec.lang="tr-TR";rec.continuous=false;rec.interimResults=false;
-    rec.onstart=()=>{setMicActive(true);setVoiceState("Dinliyorum")};
-    rec.onresult=e=>{const phrase=e.results?.[0]?.[0]?.transcript||"";setDraft(phrase);sendText(phrase)};
-    rec.onerror=e=>setVoiceState("Mikrofon hatası: "+e.error);
-    rec.onend=()=>{setMicActive(false);setVoiceState("Hazır")};
-    recognitionRef.current=rec;rec.start();
+    if(!SpeechRecognition){setVoiceState("Bu tarayıcı sürekli sesle yazmayı desteklemiyor");return}
+    keepListeningRef.current=true;
+    const launch=()=>{
+      if(!keepListeningRef.current)return;
+      const rec=new SpeechRecognition();
+      rec.lang="tr-TR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=1;
+      rec.onstart=()=>{setMicActive(true);setVoiceState("Eller serbest: dinliyorum")};
+      rec.onresult=e=>{
+        let finalText="";let interimText="";
+        for(let i=e.resultIndex;i<e.results.length;i++){
+          const part=e.results[i][0]?.transcript||"";
+          if(e.results[i].isFinal)finalText+=part;else interimText+=part;
+        }
+        if(interimText)setInterimTranscript(interimText);
+        if(finalText.trim()){
+          setInterimTranscript("");
+          const spoken=finalText.trim();
+          if(/^(jarvix\\s*)?(gönder|mesajı gönder|komutu gönder)[.! ]*$/i.test(spoken)){
+            const ready=draftRef.current.trim();
+            if(ready)sendText(ready);
+          }else{
+            const next=(draftRef.current+(draftRef.current&&!/\\s$/.test(draftRef.current)?" ":"")+spoken).trimStart();
+            draftRef.current=next;setDraft(next);
+          }
+        }
+      };
+      rec.onerror=e=>{
+        if(e.error==="not-allowed"||e.error==="service-not-allowed"){
+          keepListeningRef.current=false;setMicActive(false);setVoiceState("Mikrofon izni gerekli");
+        }else if(e.error!=="no-speech")setVoiceState("Ses tanıma: "+e.error);
+      };
+      rec.onend=()=>{
+        if(keepListeningRef.current){setTimeout(()=>{try{launch()}catch{setMicActive(false);setVoiceState("Mikrofon yeniden başlatılamadı")}},250)}
+        else{setMicActive(false);setInterimTranscript("");setVoiceState("Hazır")}
+      };
+      recognitionRef.current=rec;
+      try{rec.start()}catch{setMicActive(false);setVoiceState("Mikrofon başlatılamadı")}
+    };
+    launch();
   }
   async function sendText(raw){
     const text=String(raw||"").trim();
@@ -98,7 +137,7 @@ export default function App(){
       setMessages([...history,{role:"assistant",content:answer}]);
       speak(answer);
     }catch(e){setError("Komut işlenemedi: "+e.message)}
-    finally{setSending(false)}
+    finally{setSending(false);draftRef.current=""}
   }
   function submit(e){e.preventDefault();sendText(draft)}
   function addMemory(){const value=memoryDraft.trim();if(!value)return;setMemory(m=>[...m,{id:Date.now(),text:value}]);setMemoryDraft("")}
@@ -140,7 +179,7 @@ export default function App(){
           {sending&&<div className="chat-message assistant"><b>JARVIX</b><p>Komutunu işliyorum…</p></div>}
         </div>
         {error&&<p className="chat-error">{error}</p>}
-        <p className="panel-note">Çalışma şekli: çevrim dışı Türkçe kural/komut motoru. Kelime anlamları için TDK sözlüğüne tekil arama yapılır.</p>
+        <p className="panel-note">Çalışma şekli: çevrim dışı Türkçe kural/komut motoru. Kelime anlamları için TDK sözlüğüne tekil arama yapılır. {interimTranscript&&<span className="live-transcript"> Şu an algılanıyor: {interimTranscript}</span>}</p>
       </Panel>}
       {panels.includes("camera")&&<Panel title={TITLES.camera} onClose={()=>togglePanel("camera")}>
         <video ref={videoRef} className="camera-preview" autoPlay playsInline muted/>
@@ -163,8 +202,8 @@ export default function App(){
       </Panel>}
     </section>
     <form className="bottom-controls" onSubmit={submit}>
-      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?recognitionRef.current?.stop?.():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"MİKROFON"}</button>
-      <input value={draft} onChange={e=>setDraft(e.target.value)} placeholder="JARVIX, ne yapmak istersin?" aria-label="JARVIX komutu" maxLength={4000}/>
+      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?stopVoice():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"EL SERBEST YAZ"}</button>
+      <input value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder={micActive?(interimTranscript||"Dinliyorum… konuşmaya devam et"):"JARVIX, ne yapmak istersin?"} aria-label="JARVIX komutu" maxLength={4000}/>
       <button type="submit" disabled={sending||!draft.trim()}>{sending?"İŞLENİYOR":"GÖNDER"}</button>
     </form>
     <section className="data-section"><div className="data-heading"><div><div className="section-kicker">LIVE SYSTEM DATA</div><h1>Çekirdek Bilgileri</h1></div><span className="data-caption">YEREL TÜRKÇE MOTORU</span></div><div className="data-grid">
