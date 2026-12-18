@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import ArcReactor from "./components/ArcReactor.jsx";
+import NeuralCore from "./components/NeuralCore.jsx";
 import { respondTurkish, lookupTdk } from "./turkish-brain.js";
 
 const PANELS = ["chat","camera","gallery","memory"];
@@ -26,6 +27,7 @@ export default function App(){
   const [cameraFacing,setCameraFacing]=useState("environment");
   const [cameraState,setCameraState]=useState("Kapalı");
   const [photo,setPhoto]=useState(null);
+  const [visionSnapshot,setVisionSnapshot]=useState("");
   const [memory,setMemory]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-memory")||"[]")}catch{return[]}});
   const [memoryDraft,setMemoryDraft]=useState("");
   const [voiceState,setVoiceState]=useState("Hazır");
@@ -62,6 +64,14 @@ export default function App(){
     }catch(e){setCameraState(e.name==="NotAllowedError"?"Kamera izni reddedildi":"Kamera açılamadı")}
   }
   function stopCamera(){cameraStream?.getTracks().forEach(t=>t.stop());setCameraStream(null);setCameraState("Kapalı")}
+  function captureVisionFrame(){
+    const video=videoRef.current;
+    if(!video||video.readyState<2||!video.videoWidth){setCameraState("Önce kamerayı aç");return}
+    const width=Math.min(1280,video.videoWidth),height=Math.round(video.videoHeight*width/video.videoWidth);
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    canvas.getContext("2d")?.drawImage(video,0,0,width,height);
+    setVisionSnapshot(canvas.toDataURL("image/jpeg",0.82));
+  }
   function stopSpeaking(){window.speechSynthesis?.cancel?.();setVoiceState(keepListeningRef.current?"Eller serbest: dinliyorum":"Hazır")}
   function speak(text){
     if(!text||!("speechSynthesis" in window))return;
@@ -221,7 +231,7 @@ export default function App(){
       </aside>
       <div className="core-stage">
         <div className="core-label top-label">JARVIX / TURKISH CORE</div><div className="core-orbit orbit-a"/><div className="core-orbit orbit-b"/>
-        <div className="reactor-wrap"><ArcReactor/></div>
+        <div className="reactor-wrap"><NeuralCore state={sending?"thinking":micActive?"listening":voiceState==="JARVIX konuşuyor"?"speaking":"idle"}/></div>
         <div className="core-label bottom-label"><span className="pulse-dot"/>LOCAL TURKISH INTELLIGENCE</div>
       </div>
       <aside className="side-info right-info">
@@ -231,6 +241,7 @@ export default function App(){
         <div className="readout"><span>HAFIZA KAYDI</span><b>{memory.length}</b></div><div className="readout"><span>AÇIK PENCERE</span><b>{panels.length}</b></div>
       </aside>
     </section>
+    <section className="mobile-tool-dock" aria-label="Hızlı JARVIX araçları"><button onClick={()=>togglePanel("chat")}>SOHBET</button><button onClick={()=>togglePanel("camera")}>GÖRSEL MODU</button><button onClick={()=>togglePanel("memory")}>HAFIZA</button><button onClick={()=>sendText("Saat kaç?")}>SAATİ SÖYLE</button></section>
     <section className="module-dock"><span>AÇIK PENCERELER</span><div>{panels.map(id=><button key={id} onClick={()=>togglePanel(id)}>{TITLES[id]} <b>×</b></button>)}</div></section>
     <section className="workspace">
       {panels.includes("chat")&&<Panel title={TITLES.chat} onClose={()=>togglePanel("chat")} className="chat-window">
@@ -251,12 +262,14 @@ export default function App(){
           </div>}
           {handControl&&handPoint&&<div className="hand-cursor" style={{left:(handPoint.x*100)+"%",top:(handPoint.y*100)+"%"}}/>}
         </div>
-        <div className="panel-actions">\n          <button onClick={handControl?disableHandControl:enableHandControl}>{handControl?"EL KONTROLÜNÜ KAPAT":"EL KONTROLÜNÜ AÇ"}</button>
+        <div className="panel-actions">\n          <button onClick={captureVisionFrame} disabled={!cameraStream}>GÖRÜNTÜYÜ YAKALA</button>
+          <button onClick={handControl?disableHandControl:enableHandControl}>{handControl?"EL KONTROLÜNÜ KAPAT":"EL KONTROLÜNÜ AÇ"}</button>
           <button onClick={()=>startCamera("user")} disabled={!!cameraStream&&cameraFacing==="user"}>ÖN KAMERA</button>
           <button onClick={()=>startCamera("environment")} disabled={!!cameraStream&&cameraFacing==="environment"}>ARKA KAMERA</button>
           <button onClick={stopCamera} disabled={!cameraStream}>KAPAT</button>
         </div>
-        <p className="panel-note">Durum: {cameraState}. El kontrolü: {handStatus}. Kamera görüntüsü ve el takibi cihazda işlenir.</p>
+        {visionSnapshot&&<div className="vision-snapshot"><img src={visionSnapshot} alt="JARVIX kamera anlık görüntüsü"/><div><span>ANLIK GÖRÜNTÜ · YALNIZCA BU CİHAZDA</span><button onClick={()=>setVisionSnapshot("")}>GÖRÜNTÜYÜ KALDIR</button></div></div>}
+        <p className="panel-note">Durum: {cameraState}. El kontrolü: {handStatus}. Görüntü yakalama tarayıcıda yapılır; görüntü otomatik olarak sunucuya gönderilmez ve yapay zekâ tarafından henüz analiz edilmez.</p>
       </Panel>}
       {panels.includes("gallery")&&<Panel title={TITLES.gallery} onClose={()=>togglePanel("gallery")}>
         <label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>
