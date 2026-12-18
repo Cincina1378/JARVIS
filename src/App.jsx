@@ -158,7 +158,10 @@ export default function App(){
         try{
           const data=await lookupTdk(result.action.word);
           answer=data.definitions?.length
-            ? "'"+data.word+"' — TDK Güncel Türkçe Sözlük:\n"+data.definitions.map((d,i)=>(i+1)+". "+d.meaning+(d.kind?" ("+d.kind+")":"")).join("\n")+"\nKaynak: Türk Dil Kurumu."
+            ? "'"+data.word+"' — TDK Güncel Türkçe Sözlük:
+"+data.definitions.map((d,i)=>(i+1)+". "+d.meaning+(d.kind?" ("+d.kind+")":"")).join("
+")+"
+Kaynak: Türk Dil Kurumu."
             : "'"+data.word+"' için TDK sözlüğünde madde bulamadım.";
         }catch{answer="TDK sözlüğüne şu anda erişemiyorum. Kelimeyi sozluk.gov.tr adresinde arayabilirsin."}
       }
@@ -262,7 +265,8 @@ export default function App(){
           </div>}
           {handControl&&handPoint&&<div className="hand-cursor" style={{left:(handPoint.x*100)+"%",top:(handPoint.y*100)+"%"}}/>}
         </div>
-        <div className="panel-actions">\n          <button onClick={captureVisionFrame} disabled={!cameraStream}>GÖRÜNTÜYÜ YAKALA</button>
+        <div className="panel-actions">
+          <button onClick={captureVisionFrame} disabled={!cameraStream}>GÖRÜNTÜYÜ YAKALA</button>
           <button onClick={handControl?disableHandControl:enableHandControl}>{handControl?"EL KONTROLÜNÜ KAPAT":"EL KONTROLÜNÜ AÇ"}</button>
           <button onClick={()=>startCamera("user")} disabled={!!cameraStream&&cameraFacing==="user"}>ÖN KAMERA</button>
           <button onClick={()=>startCamera("environment")} disabled={!!cameraStream&&cameraFacing==="environment"}>ARKA KAMERA</button>
@@ -283,7 +287,8 @@ export default function App(){
       </Panel>}
     </section>
     <form className="bottom-controls" onSubmit={submit}>
-      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?stopVoice():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"CANLI KONUŞ"}</button>\n      <button type="button" className="stop-speech-button" onClick={stopSpeaking}>SUSTUR</button>
+      <button type="button" className={micActive?"mic-active":"mic-button"} onClick={()=>micActive?stopVoice():startVoice()}>{micActive?"DİNLEMEYİ DURDUR":"CANLI KONUŞ"}</button>
+      <button type="button" className="stop-speech-button" onClick={stopSpeaking}>SUSTUR</button>
       <input value={draft} onChange={e=>{draftRef.current=e.target.value;setDraft(e.target.value)}} placeholder={micActive?(interimTranscript||"Dinliyorum… konuşmaya devam et"):"JARVIX, ne yapmak istersin?"} aria-label="JARVIX komutu" maxLength={4000}/>
       <button type="submit" disabled={sending||!draft.trim()}>{sending?"İŞLENİYOR":"GÖNDER"}</button>
     </form>
