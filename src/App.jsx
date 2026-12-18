@@ -3,8 +3,8 @@ import ArcReactor from "./components/ArcReactor.jsx";
 import NeuralCore from "./components/NeuralCore.jsx";
 import { respondTurkish, lookupTdk } from "./turkish-brain.js";
 
-const PANELS = ["chat","camera","gallery","memory"];
-const TITLES = {chat:"JARVIX SOHBET",camera:"KAMERA",gallery:"GALERİ",memory:"HAFIZA"};
+const PANELS = ["chat","camera","gallery","memory","features"];
+const TITLES = {chat:"JARVIX SOHBET",camera:"KAMERA",gallery:"GALERİ",memory:"HAFIZA",features:"ÖZELLİK KURUCU"};
 const dateText = d => new Intl.DateTimeFormat("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(d);
 const timeText = d => new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(d);
 const HAND_ROWS = ["QWERTYUIOPĞÜ","ASDFGHJKLŞİ","ZXCVBNMÖÇ"];
@@ -30,6 +30,10 @@ export default function App(){
   const [visionSnapshot,setVisionSnapshot]=useState("");
   const [memory,setMemory]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-memory")||"[]")}catch{return[]}});
   const [memoryDraft,setMemoryDraft]=useState("");
+  const [features,setFeatures]=useState(()=>{try{return JSON.parse(localStorage.getItem("jarvix-features")||"[]")}catch{return[]}});
+  const [featureTrigger,setFeatureTrigger]=useState("");
+  const [featureReply,setFeatureReply]=useState("");
+  const [featurePanel,setFeaturePanel]=useState("none");
   const [voiceState,setVoiceState]=useState("Hazır");
   const [micActive,setMicActive]=useState(false);
   const [interimTranscript,setInterimTranscript]=useState("");
@@ -49,6 +53,7 @@ export default function App(){
   useEffect(()=>{const t=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(t)},[]);
   useEffect(()=>{localStorage.setItem("jarvix-chat",JSON.stringify(messages.slice(-100)))},[messages]);
   useEffect(()=>{localStorage.setItem("jarvix-memory",JSON.stringify(memory))},[memory]);
+  useEffect(()=>{localStorage.setItem("jarvix-features",JSON.stringify(features))},[features]);
   useEffect(()=>{if(videoRef.current&&cameraStream)videoRef.current.srcObject=cameraStream},[cameraStream,panels]);
   useEffect(()=>{if(transcriptRef.current)transcriptRef.current.scrollTop=transcriptRef.current.scrollHeight},[messages,sending]);
   useEffect(()=>()=>{keepListeningRef.current=false;window.clearTimeout(voiceSendTimerRef.current);cancelAnimationFrame(handFrameRef.current);handLandmarkerRef.current?.close?.();cameraStream?.getTracks().forEach(t=>t.stop());recognitionRef.current?.stop?.();window.speechSynthesis?.cancel?.()},[cameraStream]);
@@ -145,7 +150,8 @@ export default function App(){
     const history=[...messages,userMessage];
     setMessages(history);setDraft("");setSending(true);setError("");
     try{
-      const result=respondTurkish(text,{now,memory,history});
+      const custom=features.find(item=>item.enabled&&text.toLocaleLowerCase("tr-TR").includes(item.trigger.toLocaleLowerCase("tr-TR")));
+      const result=custom?{answer:custom.reply,action:custom.panel!=="none"?{type:"open-panel",panel:custom.panel}:undefined}:respondTurkish(text,{now,memory,history});
       let answer=result.answer;
       if(result.action?.type==="remember"){setMemory(m=>[...m,{id:Date.now(),text:result.action.note}]);}
       if(result.action?.type==="stop-speaking")stopSpeaking();
@@ -172,6 +178,7 @@ Kaynak: Türk Dil Kurumu."
   }
   function submit(e){e.preventDefault();sendText(draft)}
   function addMemory(){const value=memoryDraft.trim();if(!value)return;setMemory(m=>[...m,{id:Date.now(),text:value}]);setMemoryDraft("")}
+  function addFeature(){const trigger=featureTrigger.trim(),reply=featureReply.trim();if(!trigger||!reply)return;setFeatures(items=>[...items,{id:Date.now(),trigger,reply,panel:featurePanel,enabled:true}]);setFeatureTrigger("");setFeatureReply("");setFeaturePanel("none")}
   async function enableHandControl(){if(!cameraStream)await startCamera("user");setHandControl(true);setHandStatus("El modeli yükleniyor")}
   function disableHandControl(){setHandControl(false);setHandStatus("Kapalı");setHandPoint(null);cancelAnimationFrame(handFrameRef.current);handLandmarkerRef.current?.close?.();handLandmarkerRef.current=null}
   function typeHandKey(key){
@@ -244,7 +251,7 @@ Kaynak: Türk Dil Kurumu."
         <div className="readout"><span>HAFIZA KAYDI</span><b>{memory.length}</b></div><div className="readout"><span>AÇIK PENCERE</span><b>{panels.length}</b></div>
       </aside>
     </section>
-    <section className="mobile-tool-dock" aria-label="Hızlı JARVIX araçları"><button onClick={()=>togglePanel("chat")}>SOHBET</button><button onClick={()=>togglePanel("camera")}>GÖRSEL MODU</button><button onClick={()=>togglePanel("memory")}>HAFIZA</button><button onClick={()=>sendText("Saat kaç?")}>SAATİ SÖYLE</button></section>
+    <section className="mobile-tool-dock" aria-label="Hızlı JARVIX araçları"><button onClick={()=>togglePanel("chat")}>SOHBET</button><button onClick={()=>togglePanel("camera")}>GÖRSEL MODU</button><button onClick={()=>togglePanel("memory")}>HAFIZA</button><button onClick={()=>togglePanel("features")}>ÖZELLİK KUR</button></section>
     <section className="module-dock"><span>AÇIK PENCERELER</span><div>{panels.map(id=><button key={id} onClick={()=>togglePanel(id)}>{TITLES[id]} <b>×</b></button>)}</div></section>
     <section className="workspace">
       {panels.includes("chat")&&<Panel title={TITLES.chat} onClose={()=>togglePanel("chat")} className="chat-window">
@@ -278,6 +285,11 @@ Kaynak: Türk Dil Kurumu."
       {panels.includes("gallery")&&<Panel title={TITLES.gallery} onClose={()=>togglePanel("gallery")}>
         <label className="file-picker">FOTOĞRAF / VİDEO SEÇ<input type="file" accept="image/*,video/*" onChange={e=>{const f=e.target.files?.[0];if(f)setPhoto({name:f.name,url:URL.createObjectURL(f),type:f.type})}}/></label>
         {photo&&<div className="media-preview">{photo.type.startsWith("video/")?<video src={photo.url} controls/>:<img src={photo.url} alt="Seçilen medya"/>}<p>{photo.name}</p><button onClick={()=>{URL.revokeObjectURL(photo.url);setPhoto(null)}}>PENCEREYİ KAPAT</button></div>}
+      </Panel>}
+      {panels.includes("features")&&<Panel title={TITLES.features} onClose={()=>togglePanel("features")} className="feature-window">
+        <p className="panel-note">Kendi komut tetikleyicilerini oluştur. JARVIX tetikleyici cümleyi duyduğunda yanıt verir ve istersen ilgili pencereyi açar. Bu güvenli sürüm, rastgele kod çalıştırmaz.</p>
+        <div className="feature-builder"><label>TETİKLEYİCİ KOMUT<input value={featureTrigger} onChange={e=>setFeatureTrigger(e.target.value)} placeholder="Örn. kontrol merkezini aç"/></label><label>JARVIX YANITI<textarea value={featureReply} onChange={e=>setFeatureReply(e.target.value)} placeholder="JARVIX bu komutta ne söylesin?"/></label><label>AÇILACAK MODÜL<select value={featurePanel} onChange={e=>setFeaturePanel(e.target.value)}><option value="none">Sadece yanıt ver</option>{PANELS.filter(id=>id!=="features").map(id=><option key={id} value={id}>{TITLES[id]}</option>)}</select></label><button onClick={addFeature} disabled={!featureTrigger.trim()||!featureReply.trim()}>ÖZELLİĞİ KAYDET</button></div>
+        <div className="feature-list">{features.map(item=><article key={item.id}><div><strong>{item.trigger}</strong><p>{item.reply}</p><small>{item.panel==="none"?"Yalnızca yanıt":TITLES[item.panel]||item.panel}</small></div><div className="feature-actions"><button onClick={()=>setFeatures(items=>items.map(x=>x.id===item.id?{...x,enabled:!x.enabled}:x))}>{item.enabled?"AKTİF":"KAPALI"}</button><button onClick={()=>setFeatures(items=>items.filter(x=>x.id!==item.id))}>SİL</button></div></article>)}</div>
       </Panel>}
       {panels.includes("memory")&&<Panel title={TITLES.memory} onClose={()=>togglePanel("memory")}>
         <p className="panel-note">Bu cihazdaki yerel hafıza notları.</p>
